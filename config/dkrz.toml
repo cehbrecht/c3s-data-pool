@@ -1,6 +1,13 @@
 # Check current catalog versions in the main Intake catalog:
 # https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s.yaml
 
+[collections.c3s-cmip5]
+# Local revision created with update-catalog on Levante; adds size and mip_era.
+catalog = "../catalogs/c3s-cmip5_v20240711_v2.csv.gz"
+source = "/work/ik1017/C3SCMIP5/data/c3s-cmip5"
+# Separate catalog-selected pool; the original is retained for review.
+target = "/work/ik1017/C3SCMIP5_2/data/c3s-cmip5"
+
 [collections.c3s-cmip6]
 catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cmip6/c3s-cmip6_v20260203.csv.gz"
 # Or a local file, relative to this config:

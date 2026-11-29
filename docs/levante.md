@@ -53,12 +53,32 @@ uses `--batch` to run without prompting or console progress. Slurm
 output goes to `c3s-hardlink-JOB_ID.out`. Both scripts keep detailed logs in
 `logs/`; append `--verbose` to the submission arguments to also include detailed
 logs in its Slurm output.
-Use your own TOML configs and collection names for CMIP5, CORDEX or Atlas.
+The DKRZ config includes CMIP5 using the local `_v2` catalog created by
+`update-catalog`. For CORDEX or Atlas, add their config entries first.
 To retain only catalog-listed files, choose a separate, empty target on the same
 filesystem. The script creates hardlinks and leaves all source files and any
 existing target files untouched; it does not prune an existing pool. Your account
 must have permission to create the source hardlinks and write the target.
 Verify the new pool and switch consumers before separately retiring the old pool.
+
+## Build a clean CMIP5 pool
+
+After creating `catalogs/c3s-cmip5_v20240711_v2.csv.gz`, submit:
+
+```sh
+sbatch --account=ACCOUNT scripts/levante-hardlink.sbatch c3s-cmip5 --apply
+tail -F logs/c3s-cmip5-apply-batch-JOB_ID.log
+# After the build completes successfully:
+sbatch --account=ACCOUNT scripts/levante-verify.sbatch c3s-cmip5
+tail -F logs/c3s-cmip5-verify-batch-JOB_ID.log
+```
+
+Source: `/work/ik1017/C3SCMIP5/data/c3s-cmip5`.
+New target: `/work/ik1017/C3SCMIP5_2/data/c3s-cmip5`.
+Expect 171,687 catalog entries if using the November 28 updated snapshot.
+Hardlinks reuse the original file contents; directories and links require metadata
+space. Leave consumers on the original pool until both build and verify succeed.
+This does not delete surplus files or reclaim space automatically.
 
 ## Check completion and verify
 
