@@ -2,8 +2,10 @@
 # https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s.yaml
 
 [collections.c3s-cmip5]
-# Local revision created with update-catalog on Levante; adds size and mip_era.
-catalog = "../catalogs/c3s-cmip5_v20240711_v2.csv.gz"
+# Published revision with populated size and mip_era; no update step needed.
+catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cmip5/c3s-cmip5_v20240711_v2.csv.gz"
+# Or the existing local snapshot:
+# catalog = "../catalogs/c3s-cmip5_v20240711_v2.csv.gz"
 source = "/work/ik1017/C3SCMIP5/data/c3s-cmip5"
 # Separate catalog-selected pool; the original is retained for review.
 target = "/work/ik1017/C3SCMIP5_2/data/c3s-cmip5"
@@ -11,6 +13,8 @@ target = "/work/ik1017/C3SCMIP5_2/data/c3s-cmip5"
 [collections.c3s-cordex]
 # Local revision created with update-catalog on Levante; adds size and mip_era.
 catalog = "../catalogs/c3s-cordex_v20260107_v2.csv.gz"
+source_catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cordex/c3s-cordex_v20260107.csv.gz"
+mip_era = "CORDEX"
 source = "/work/ik1017/C3SCORDEX/data/c3s-cordex"
 target = "/work/ik1017/C3SCORDEX_2/data/c3s-cordex"
 

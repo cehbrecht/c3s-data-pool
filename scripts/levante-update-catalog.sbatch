@@ -8,17 +8,16 @@
 #SBATCH --output=c3s-catalog-update-%j.out
 
 # Submit from the repository root; ACCOUNT is your Slurm allocation account:
-# sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cmip5 \
-#   --catalog catalogs/c3s-cmip5_v20240711.csv.gz \
-#   --source /work/ik1017/C3SCMIP5/data/c3s-cmip5 \
-#   --output catalogs/c3s-cmip5_v20240711_v2.csv.gz --mip-era CMIP5
-# --catalog also accepts an HTTPS .csv.gz URL. Append --verbose for console logs.
-# The collection argument labels the log; all remaining arguments go to update-catalog.
-# No --apply: --output explicitly requests a new catalog. Existing files are never replaced.
+# sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex
+# CMIP5 already uses the published _v2 catalog and needs no update step.
+# Defaults come from config/dkrz.toml: source_catalog, catalog (output), source, mip_era.
+# Append --config config/custom.toml or explicit --catalog/--source/--output/--mip-era overrides.
+# Append --verbose for console logs. Existing catalog outputs are never replaced.
+# No --apply: this command writes a new catalog, not data files.
 set -euo pipefail
 
 if [[ $# -lt 1 || -z "$1" || "$1" == -* || "$1" == */* ]]; then
-    echo "Usage: sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch COLLECTION --catalog INPUT --source ROOT --output NEW_CATALOG --mip-era VALUE [OPTIONS]" >&2
+    echo "Usage: sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch COLLECTION [--config FILE] [OPTIONS]" >&2
     exit 2
 fi
 collection="$1"
@@ -28,4 +27,5 @@ cd "${SLURM_SUBMIT_DIR:?Submit this script using sbatch from the repository root
 mkdir -p logs
 log_file="logs/${collection}-catalog-update-batch-${SLURM_JOB_ID}.log"
 
-exec .conda-env/bin/c3s-data-pool update-catalog "$@" --batch --log-file "$log_file"
+exec .conda-env/bin/c3s-data-pool update-catalog \
+    --config config/dkrz.toml --collection "$collection" "$@" --batch --log-file "$log_file"

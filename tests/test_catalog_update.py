@@ -232,3 +232,135 @@ def test_log_file_cannot_modify_catalogs(tmp_path, target):
     assert error.value.code == 2
     assert catalog.read_text() == "path\nfile.nc\n"
     assert not output.exists()
+
+
+@pytest.fixture
+def update_config(tmp_path, write_config):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "file.nc").write_bytes(b"data")
+    catalog = tmp_path / "input.csv"
+    write_catalog(catalog, ["path", "extra"], [{"path": "file.nc", "extra": "keep me"}])
+    config = tmp_path / "settings/config.toml"
+    config.parent.mkdir()
+    write_config(
+        config,
+        {
+            "collections": {
+                "cordex": {
+                    "source_catalog": "../input.csv",
+                    "catalog": "../updated.csv.gz",
+                    "source": "../source",
+                    "mip_era": "CORDEX",
+                }
+            }
+        },
+    )
+    return config
+
+
+def test_update_from_config_without_target_or_explicit_paths(tmp_path, update_config):
+    before = (tmp_path / "input.csv").read_bytes()
+    assert (
+        main(
+            ["update-catalog", "--config", str(update_config), "--collection", "cordex", "--batch"]
+        )
+        == 0
+    )
+    _, rows = read_catalog(tmp_path / "updated.csv.gz")
+    assert rows == [{"path": "file.nc", "extra": "keep me", "size": "4", "mip_era": "CORDEX"}]
+    assert (tmp_path / "input.csv").read_bytes() == before
+
+
+def test_update_config_accepts_cli_overrides_relative_to_cwd(tmp_path, update_config, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "other-source").mkdir()
+    (tmp_path / "other-source/other.nc").write_bytes(b"different")
+    write_catalog(tmp_path / "other.csv", ["path"], [{"path": "other.nc"}])
+    assert (
+        main(
+            [
+                "update-catalog",
+                "--config",
+                str(update_config),
+                "--collection",
+                "cordex",
+                "--catalog",
+                "other.csv",
+                "--source",
+                "other-source",
+                "--output",
+                "override.csv",
+                "--mip-era",
+                "CMIP5",
+                "--batch",
+            ]
+        )
+        == 0
+    )
+    _, rows = read_catalog(tmp_path / "override.csv")
+    assert rows == [{"path": "other.nc", "size": "9", "mip_era": "CMIP5"}]
+    assert not (tmp_path / "updated.csv.gz").exists()
+
+
+@pytest.mark.parametrize("extra", [[], ["--collection", "unknown"]])
+def test_update_config_requires_known_single_collection(tmp_path, update_config, extra):
+    with pytest.raises(SystemExit) as error:
+        main(["update-catalog", "--config", str(update_config), *extra])
+    assert error.value.code == 2
+    assert not (tmp_path / "updated.csv.gz").exists()
+
+
+@pytest.mark.parametrize("field", ["source_catalog", "catalog", "source", "mip_era"])
+def test_update_config_requires_all_update_values(tmp_path, write_config, field):
+    values = {
+        "source_catalog": "input.csv",
+        "catalog": "output.csv",
+        "source": "source",
+        "mip_era": "CORDEX",
+    }
+    del values[field]
+    config = tmp_path / "config.toml"
+    write_config(config, {"collections": {"cordex": values}})
+    with pytest.raises(SystemExit) as error:
+        main(["update-catalog", "--config", str(config), "--collection", "cordex"])
+    assert error.value.code == 2
+    assert not (tmp_path / "output.csv").exists()
+
+
+def test_update_config_cannot_use_remote_output(tmp_path, write_config):
+    config = tmp_path / "config.toml"
+    write_config(
+        config,
+        {
+            "collections": {
+                "cordex": {
+                    "source_catalog": "input.csv",
+                    "catalog": "https://example.test/output.csv.gz",
+                    "source": "source",
+                    "mip_era": "CORDEX",
+                }
+            }
+        },
+    )
+    with pytest.raises(SystemExit) as error:
+        main(["update-catalog", "--config", str(config), "--collection", "cordex"])
+    assert error.value.code == 2
+
+
+def test_catalog_update_log_cannot_modify_config(update_config):
+    before = update_config.read_bytes()
+    with pytest.raises(SystemExit) as error:
+        main(
+            [
+                "update-catalog",
+                "--config",
+                str(update_config),
+                "--collection",
+                "cordex",
+                "--log-file",
+                str(update_config),
+            ]
+        )
+    assert error.value.code == 2
+    assert update_config.read_bytes() == before

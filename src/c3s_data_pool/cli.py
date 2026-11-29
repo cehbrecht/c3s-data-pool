@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .catalog import process_catalog
 from .catalog_update import update_catalog
-from .config import load_config
+from .config import catalog_update_options, load_config
 from .output import RunOutput
 from .stats import Stats
 
@@ -40,12 +40,14 @@ def main(argv=None):
     for command in ("build", "verify", "update-catalog"):
         sub = commands.add_parser(command)
         if command == "update-catalog":
-            sub.add_argument("--catalog", required=True, help="existing local or HTTPS CSV catalog")
-            sub.add_argument("--source", required=True, type=Path, help="source data pool root")
             sub.add_argument(
-                "--output", required=True, type=Path, help="new .csv or .csv.gz catalog"
+                "--config", type=Path, help="TOML config supplying catalog update defaults"
             )
-            sub.add_argument("--mip-era", required=True, help="value to set in every output row")
+            sub.add_argument("--collection", help="collection to update (requires --config)")
+            sub.add_argument("--catalog", help="existing local or HTTPS CSV catalog")
+            sub.add_argument("--source", type=Path, help="source data pool root")
+            sub.add_argument("--output", type=Path, help="new .csv or .csv.gz catalog")
+            sub.add_argument("--mip-era", help="value to set in every output row")
         else:
             sub.add_argument("--config", required=True, type=Path)
         sub.add_argument(
@@ -119,10 +121,26 @@ def main(argv=None):
             )
             mode.add_argument("--dry-run", action="store_true", help="inspect only (default)")
     args = parser.parse_args(argv)
+    if args.command == "update-catalog":
+        try:
+            settings = catalog_update_options(
+                args.config,
+                args.collection,
+                catalog=args.catalog,
+                source=args.source,
+                output=args.output,
+                mip_era=args.mip_era,
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            parser.error(str(exc))
+        for key, value in settings.items():
+            setattr(args, key, value)
     if args.command == "update-catalog" and args.log_file is not None:
         log_path = args.log_file.expanduser()
         protected = [args.output]
-        if not args.catalog.startswith("https://"):
+        if args.config is not None:
+            protected.append(args.config)
+        if not str(args.catalog).startswith("https://"):
             protected.append(Path(args.catalog))
         try:
             for path in protected:
