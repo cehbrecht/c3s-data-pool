@@ -40,11 +40,13 @@ Remote catalogs are cached locally and streamed row by row.
 ## Update an existing catalog
 
 Add or refresh `size` from actual source-file metadata and set `mip_era`, preserving
-the existing paths, row order and other columns:
+the existing paths, row order and other columns. CMIP5 and CORDEX already use
+published `_v2` catalogs and need no update. For another catalog or revision,
+create an update config using the [documented example](docs/catalog-update.md):
 
 ```sh
 c3s-data-pool update-catalog \
-  --config config/dkrz.toml --collection c3s-cordex --progress
+  --config config/catalog-update.toml --collection c3s-cordex --progress
 ```
 
 Explicit `--catalog`, `--source`, `--output` and `--mip-era` options are also

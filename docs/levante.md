@@ -53,8 +53,8 @@ uses `--batch` to run without prompting or console progress. Slurm
 output goes to `c3s-hardlink-JOB_ID.out`. Both scripts keep detailed logs in
 `logs/`; append `--verbose` to the submission arguments to also include detailed
 logs in its Slurm output.
-The DKRZ config uses the published CMIP5 `_v2` catalog directly. CORDEX uses a
-local `_v2` catalog created by `update-catalog`. For Atlas, add its config entry first.
+The DKRZ config uses the published CMIP5 and CORDEX `_v2` catalogs directly.
+For Atlas, add its config entry first.
 To retain only catalog-listed files, choose a separate, empty target on the same
 filesystem. The script creates hardlinks and leaves all source files and any
 existing target files untouched; it does not prune an existing pool. Your account
@@ -83,18 +83,8 @@ This does not delete surplus files or reclaim space automatically.
 
 ## Build a clean CORDEX pool
 
-First add source-file sizes and `mip_era` to a new local catalog:
-
-```sh
-sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex
-
-tail -F logs/c3s-cordex-catalog-update-batch-JOB_ID.log
-```
-
-Input catalog URL, source root, output catalog path and `mip_era` come from
-`config/dkrz.toml`. See [catalog update options](catalog-update.md).
-
-After the update succeeds and writes the new catalog, build the separate pool:
+The config now uses the published `c3s-cordex_v20260107_v2.csv.gz`, including
+source-file sizes and `mip_era`. No catalog-update step is needed. Build the separate pool:
 
 ```sh
 sbatch --account=ACCOUNT scripts/levante-hardlink.sbatch c3s-cordex --apply

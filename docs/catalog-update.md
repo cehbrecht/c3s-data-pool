@@ -9,14 +9,14 @@ only the output directory, local cache and log must be writable.
 
 ## Configure input and output
 
-The DKRZ config contains update defaults for CORDEX. CMIP5 already uses the
-published `_v2` catalog with populated metadata and needs no update step.
-For example:
+CMIP5 and CORDEX in the DKRZ config already use published `_v2` catalogs with
+populated metadata and need no update step. To prepare a later revision, create
+a separate `config/catalog-update.toml`, for example:
 
 ```toml
 [collections.c3s-cordex]
-source_catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cordex/c3s-cordex_v20260107.csv.gz"
-catalog = "../catalogs/c3s-cordex_v20260107_v2.csv.gz"
+source_catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cordex/c3s-cordex_v20260107_v2.csv.gz"
+catalog = "../catalogs/c3s-cordex_v20260107_v3.csv.gz"
 mip_era = "CORDEX"
 source = "/work/ik1017/C3SCORDEX/data/c3s-cordex"
 target = "/work/ik1017/C3SCORDEX_2/data/c3s-cordex"
@@ -28,7 +28,7 @@ catalog updates. Relative config paths are resolved from the config directory.
 
 ```sh
 .conda-env/bin/c3s-data-pool update-catalog \
-  --config config/dkrz.toml --collection c3s-cordex --progress
+  --config config/catalog-update.toml --collection c3s-cordex --progress
 ```
 
 Select exactly one collection. Explicit `--catalog`, `--source`, `--output` and
@@ -81,10 +81,11 @@ the new catalog; this command has no dry-run or `--apply` mode.
 
 ## Run on Levante with Slurm
 
-From the repository root, using the defaults in `config/dkrz.toml`:
+From the repository root, after creating the update config above:
 
 ```sh
-sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex
+sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex \
+  --config config/catalog-update.toml
 
 tail -F logs/c3s-cordex-catalog-update-batch-JOB_ID.log
 ```

@@ -8,9 +8,11 @@
 #SBATCH --output=c3s-catalog-update-%j.out
 
 # Submit from the repository root; ACCOUNT is your Slurm allocation account:
-# sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex
-# CMIP5 already uses the published _v2 catalog and needs no update step.
-# Defaults come from config/dkrz.toml: source_catalog, catalog (output), source, mip_era.
+# sbatch --account=ACCOUNT scripts/levante-update-catalog.sbatch c3s-cordex \
+#   --config config/catalog-update.toml
+# Create the update config first; see docs/catalog-update.md.
+# CMIP5 and CORDEX already use published _v2 catalogs and need no update step.
+# Update defaults: source_catalog, catalog (output), source, mip_era.
 # Append --config config/custom.toml or explicit --catalog/--source/--output/--mip-era overrides.
 # Append --verbose for console logs. Existing catalog outputs are never replaced.
 # No --apply: this command writes a new catalog, not data files.
