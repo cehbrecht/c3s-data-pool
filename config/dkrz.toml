@@ -8,6 +8,12 @@ source = "/work/ik1017/C3SCMIP5/data/c3s-cmip5"
 # Separate catalog-selected pool; the original is retained for review.
 target = "/work/ik1017/C3SCMIP5_2/data/c3s-cmip5"
 
+[collections.c3s-cordex]
+# Local revision created with update-catalog on Levante; adds size and mip_era.
+catalog = "../catalogs/c3s-cordex_v20260107_v2.csv.gz"
+source = "/work/ik1017/C3SCORDEX/data/c3s-cordex"
+target = "/work/ik1017/C3SCORDEX_2/data/c3s-cordex"
+
 [collections.c3s-cmip6]
 catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cmip6/c3s-cmip6_v20260203.csv.gz"
 # Or a local file, relative to this config:
