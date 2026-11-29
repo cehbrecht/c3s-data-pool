@@ -49,10 +49,14 @@ def test_non_toml_config_rejected(tmp_path, caplog, suffix):
 def test_example_toml_config():
     config = Path(__file__).parents[1] / "config/dkrz.toml"
     collections = dict(load_config(config, None, build=True))
-    assert set(collections) == {"c3s-cmip5", "c3s-cmip6", "c3s-cmip6-decadal"}
-    assert (
-        collections["c3s-cmip5"]["catalog"].resolve()
-        == (config.parent.parent / "catalogs/c3s-cmip5_v20240711_v2.csv.gz").resolve()
+    assert set(collections) == {"c3s-cmip5", "c3s-cordex", "c3s-cmip6", "c3s-cmip6-decadal"}
+    assert collections["c3s-cmip5"]["catalog"] == (
+        "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/"
+        "intake/catalogs/c3s-cmip5/c3s-cmip5_v20240711_v2.csv.gz"
+    )
+    assert collections["c3s-cordex"]["catalog"] == (
+        "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/"
+        "intake/catalogs/c3s-cordex/c3s-cordex_v20260107_v2.csv.gz"
     )
     prefix = "/work/"
     assert all(str(paths["source"]).startswith(prefix) for paths in collections.values())

@@ -53,8 +53,8 @@ uses `--batch` to run without prompting or console progress. Slurm
 output goes to `c3s-hardlink-JOB_ID.out`. Both scripts keep detailed logs in
 `logs/`; append `--verbose` to the submission arguments to also include detailed
 logs in its Slurm output.
-The DKRZ config includes CMIP5 using the local `_v2` catalog created by
-`update-catalog`. For CORDEX or Atlas, add their config entries first.
+The DKRZ config uses the published CMIP5 and CORDEX `_v2` catalogs directly.
+For Atlas, add its config entry first.
 To retain only catalog-listed files, choose a separate, empty target on the same
 filesystem. The script creates hardlinks and leaves all source files and any
 existing target files untouched; it does not prune an existing pool. Your account
@@ -63,7 +63,8 @@ Verify the new pool and switch consumers before separately retiring the old pool
 
 ## Build a clean CMIP5 pool
 
-After creating `catalogs/c3s-cmip5_v20240711_v2.csv.gz`, submit:
+The config uses the published `c3s-cmip5_v20240711_v2.csv.gz` directly; no local
+catalog update is required. Submit:
 
 ```sh
 sbatch --account=ACCOUNT scripts/levante-hardlink.sbatch c3s-cmip5 --apply
@@ -79,6 +80,25 @@ Expect 171,687 catalog entries if using the November 28 updated snapshot.
 Hardlinks reuse the original file contents; directories and links require metadata
 space. Leave consumers on the original pool until both build and verify succeed.
 This does not delete surplus files or reclaim space automatically.
+
+## Build a clean CORDEX pool
+
+The config now uses the published `c3s-cordex_v20260107_v2.csv.gz`, including
+source-file sizes and `mip_era`. No catalog-update step is needed. Build the separate pool:
+
+```sh
+sbatch --account=ACCOUNT scripts/levante-hardlink.sbatch c3s-cordex --apply
+tail -F logs/c3s-cordex-apply-batch-JOB_ID.log
+# After the hardlink build succeeds:
+sbatch --account=ACCOUNT scripts/levante-verify.sbatch c3s-cordex
+tail -F logs/c3s-cordex-verify-batch-JOB_ID.log
+```
+
+Source: `/work/ik1017/C3SCORDEX/data/c3s-cordex`.
+New target: `/work/ik1017/C3SCORDEX_2/data/c3s-cordex`.
+The current pool remains intact. After verification, coordinate a directory swap
+and test Rook before deleting the old pool, as for CMIP5. Pool size alone does not
+predict how much space can be reclaimed; compare the completed catalog volume.
 
 ## Check completion and verify
 

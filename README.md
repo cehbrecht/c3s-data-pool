@@ -25,6 +25,10 @@ Edit [config/dkrz.toml](config/dkrz.toml). Each collection defines:
 - `source`: existing data pool root.
 - `target`: retained pool root, outside the source cleanup scope.
 
+For catalog updates, `source_catalog` identifies the original input and `mip_era`
+provides the value to add. The existing `catalog` field is the new local output
+used by subsequent builds and verification.
+
 Catalog rows require `path`, `size` (bytes) and `mip_era`. Paths are relative to
 source/target roots and include dataset versions. Local config paths are relative
 to the config directory. Adjust data roots to match your host's mounts.
@@ -36,17 +40,18 @@ Remote catalogs are cached locally and streamed row by row.
 ## Update an existing catalog
 
 Add or refresh `size` from actual source-file metadata and set `mip_era`, preserving
-the existing paths, row order and other columns:
+the existing paths, row order and other columns. CMIP5 and CORDEX already use
+published `_v2` catalogs and need no update. For another catalog or revision,
+create an update config using the [documented example](docs/catalog-update.md):
 
 ```sh
 c3s-data-pool update-catalog \
-  --catalog c3s-cmip5_v20240711.csv.gz \
-  --source /work/ik1017/C3SCMIP5/data/c3s-cmip5 \
-  --output catalogs/c3s-cmip5_v20240711_v2.csv.gz \
-  --mip-era CMIP5 --progress
+  --config config/catalog-update.toml --collection c3s-cordex --progress
 ```
 
-The input can also be an HTTPS `.csv.gz` URL. A new output path is required;
+Explicit `--catalog`, `--source`, `--output` and `--mip-era` options are also
+supported, with or without config defaults. Input may be an HTTPS `.csv.gz` URL.
+A new output path is required;
 the input is never modified. No output is published if any file or row fails.
 See [catalog update details](docs/catalog-update.md), including running on Slurm.
 

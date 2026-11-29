@@ -20,7 +20,7 @@ def catalog_location(value, directory):
     return path.absolute()
 
 
-def load_config(filename, selected, build, *, resolve_roots=True):
+def _read_config(filename):
     config_path = Path(filename).resolve()
     if config_path.suffix != ".toml":
         raise ValueError("config must be a .toml file")
@@ -29,6 +29,11 @@ def load_config(filename, selected, build, *, resolve_roots=True):
     collections = config.get("collections") if isinstance(config, dict) else None
     if not isinstance(collections, dict) or not collections:
         raise ValueError("configuration requires a non-empty collections mapping")
+    return config_path, collections
+
+
+def load_config(filename, selected, build, *, resolve_roots=True):
+    config_path, collections = _read_config(filename)
     if selected:
         unknown = set(selected) - collections.keys()
         if unknown:
@@ -53,3 +58,47 @@ def load_config(filename, selected, build, *, resolve_roots=True):
             raise ValueError(f"{name}: source and target must be different directories")
         result.append((name, paths))
     return result
+
+
+def catalog_update_options(config=None, collection=None, **overrides):
+    """Resolve update defaults from one collection; explicit CLI paths use cwd."""
+    options = {}
+    if config is not None:
+        if not collection:
+            raise ValueError("update-catalog --config requires --collection")
+        config_path, collections = _read_config(config)
+        if collection not in collections:
+            raise ValueError(f"unknown collection: {collection}")
+        values = collections[collection]
+        if not isinstance(values, dict):
+            raise ValueError(f"{collection}: collection must be a mapping")
+        for option, field in (
+            ("catalog", "source_catalog"),
+            ("output", "catalog"),
+            ("source", "source"),
+            ("mip_era", "mip_era"),
+        ):
+            value = values.get(field)
+            if overrides.get(option) is not None:
+                continue
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(
+                    f"{collection}: {field} must be a non-empty string for catalog updates"
+                )
+            if option in {"catalog", "output"}:
+                value = catalog_location(value, config_path.parent)
+                if option == "output" and not isinstance(value, Path):
+                    raise ValueError(
+                        f"{collection}: catalog must be a local output path for updates"
+                    )
+            elif option == "source":
+                value = (config_path.parent / Path(value).expanduser()).absolute()
+            options[option] = value
+    elif collection is not None:
+        raise ValueError("update-catalog --collection requires --config")
+    options.update({key: value for key, value in overrides.items() if value is not None})
+    missing = [key for key in ("catalog", "source", "output", "mip_era") if key not in options]
+    if missing:
+        flags = ", ".join(f"--{key.replace('_', '-')}" for key in missing)
+        raise ValueError(f"provide --config and --collection, or explicit {flags}")
+    return options

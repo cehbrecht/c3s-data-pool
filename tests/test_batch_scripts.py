@@ -186,6 +186,10 @@ def test_catalog_update_batch_forwards_options_and_exit_status(batch_env, exit_c
     assert result.returncode == exit_code, result.stderr
     assert result.stdout.splitlines() == [
         "update-catalog",
+        "--config",
+        "config/dkrz.toml",
+        "--collection",
+        "c3s-cmip5",
         *options,
         "--batch",
         "--log-file",
@@ -205,3 +209,24 @@ def test_catalog_update_batch_requires_safe_collection_label(batch_env, args):
     assert result.returncode == 2
     assert "Usage:" in result.stderr
     assert result.stdout == ""
+
+
+def test_catalog_update_batch_uses_collection_config(batch_env):
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-update-catalog.sbatch"), "c3s-cordex"],
+        env=batch_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "update-catalog",
+        "--config",
+        "config/dkrz.toml",
+        "--collection",
+        "c3s-cordex",
+        "--batch",
+        "--log-file",
+        "logs/c3s-cordex-catalog-update-batch-12345.log",
+    ]
