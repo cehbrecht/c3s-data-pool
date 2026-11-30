@@ -30,6 +30,7 @@ c3s-copy-*.out
 c3s-hardlink-*.out
 c3s-verify-*.out
 c3s-catalog-update-*.out
+c3s-cordex-recovery-*.out
 slurm-*.out
 
 # macOS

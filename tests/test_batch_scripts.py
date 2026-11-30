@@ -230,3 +230,22 @@ def test_catalog_update_batch_uses_collection_config(batch_env):
         "--log-file",
         "logs/c3s-cordex-catalog-update-batch-12345.log",
     ]
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_cordex_recovery_batch_targets_active_pool(batch_env, apply):
+    root = Path(batch_env["SLURM_SUBMIT_DIR"])
+    shutil.copy(root / ".conda-env/bin/c3s-data-pool", root / ".conda-env/bin/python")
+    args = ["--apply"] if apply else []
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-recover-cordex.sbatch"), *args],
+        env=batch_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    options = result.stdout.splitlines()
+    assert options[:2] == ["-m", "c3s_data_pool.recovery"]
+    assert options[options.index("--target") + 1] == "/work/ik1017/C3SCORDEX/data/c3s-cordex"
+    assert ("--apply" in options) == apply

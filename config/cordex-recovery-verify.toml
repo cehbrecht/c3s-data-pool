@@ -1,0 +1,4 @@
+# Verify the active pool after recovery. Intentionally no source/build settings.
+[collections.c3s-cordex]
+catalog = "../catalogs/c3s-cordex_v20260107_v3.csv.gz"
+target = "/work/ik1017/C3SCORDEX/data/c3s-cordex"
