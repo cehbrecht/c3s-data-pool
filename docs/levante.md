@@ -100,6 +100,9 @@ The current pool remains intact. After verification, coordinate a directory swap
 and test Rook before deleting the old pool, as for CMIP5. Pool size alone does not
 predict how much space can be reclaimed; compare the completed catalog volume.
 
+After the swap, use the [four-file CORDEX recovery job](cordex-recovery.md) to
+replace the known empty files from IPSL and write a corrected local `_v3` catalog.
+
 ## Check completion and verify
 
 Submit verification on a compute node, independently for each collection:
