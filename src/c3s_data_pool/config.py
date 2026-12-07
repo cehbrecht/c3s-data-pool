@@ -102,3 +102,47 @@ def catalog_update_options(config=None, collection=None, **overrides):
         flags = ", ".join(f"--{key.replace('_', '-')}" for key in missing)
         raise ValueError(f"provide --config and --collection, or explicit {flags}")
     return options
+
+
+def clean_options(config=None, collection=None, target=None):
+    """Resolve literal cleanup rules without loading or requiring a catalog."""
+    rules = {"directory_names": ["latest"], "file_suffixes": [".paths.txt"]}
+    if config is not None:
+        config_path = Path(config).resolve()
+        if config_path.suffix != ".toml":
+            raise ValueError("config must be a .toml file")
+        with config_path.open("rb") as stream:
+            document = tomllib.load(stream)
+        settings = [document.get("clean", {})]
+        if collection is not None:
+            collections = document.get("collections", {})
+            values = collections.get(collection) if isinstance(collections, dict) else None
+            if not isinstance(values, dict):
+                raise ValueError(f"unknown or invalid collection: {collection}")
+            settings.append(values.get("clean", {}))
+            if target is None:
+                value = values.get("target")
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{collection}: target must be a non-empty string")
+                target = config_path.parent / Path(value).expanduser()
+        for settings_table in settings:
+            if not isinstance(settings_table, dict) or set(settings_table) - rules.keys():
+                raise ValueError("clean requires directory_names and/or file_suffixes arrays")
+            rules.update(settings_table)
+    elif collection is not None:
+        raise ValueError("clean --collection requires --config")
+    if target is None:
+        raise ValueError("clean requires --target or --config and --collection")
+    for key, values in rules.items():
+        if not isinstance(values, list) or any(
+            not isinstance(value, str)
+            or not value.strip()
+            or value in {".", ".."}
+            or any(char in value for char in "/\\\x00*?[]")
+            or (key == "file_suffixes" and not value.startswith("."))
+            for value in values
+        ):
+            raise ValueError(
+                f"clean {key} must contain literal names/suffixes without paths or globs"
+            )
+    return Path(target).expanduser().absolute(), rules
