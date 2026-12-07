@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .catalog import process_catalog
 from .catalog_update import update_catalog
+from .clean import add_clean_parser, run_clean
 from .config import catalog_update_options, load_config
 from .output import RunOutput
 from .stats import Stats
@@ -37,6 +38,7 @@ def confirm_apply(collections, method="hardlink"):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    add_clean_parser(commands)
     for command in ("build", "verify", "update-catalog"):
         sub = commands.add_parser(command)
         if command == "update-catalog":
@@ -121,6 +123,8 @@ def main(argv=None):
             )
             mode.add_argument("--dry-run", action="store_true", help="inspect only (default)")
     args = parser.parse_args(argv)
+    if args.command == "clean":
+        return run_clean(args)
     if args.command == "update-catalog":
         try:
             settings = catalog_update_options(

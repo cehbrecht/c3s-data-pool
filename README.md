@@ -99,6 +99,45 @@ removal of original paths, but in-place changes affect all links. Copies are
 independent. Verification checks types and sizes, not checksums.
 There is no pruning or synchronization; files absent from a catalog remain.
 
+## Clean transfer artifacts
+
+After synchronization, preview removal of directories/symlinks named exactly
+`latest` and regular files/symlinks ending in `.paths.txt` within an explicit subtree:
+
+```sh
+c3s-data-pool clean --target /work/ik1017/C3SCMIP6/data/c3s-cmip6/ScenarioMIP
+# Delete after confirmation; add --batch for unattended use.
+c3s-data-pool clean --target /work/ik1017/C3SCMIP6/data/c3s-cmip6/ScenarioMIP --apply
+```
+
+Dry-run is the default, including with `--batch`. Symlinks are never followed;
+actual `latest` directories are removed with their contents. Other versioned data
+is retained. The target and its ancestors must not be symlinks. No catalog or config
+is required. Errors are logged and scanning continues, with a non-zero exit status
+on failure. Use `--log-file` outside the target subtree; verbose/silent and batch
+defaults match the other commands. Cleanup is explicit and is never part of a build.
+
+Rules can be configured globally in TOML:
+
+```toml
+[clean]
+directory_names = ["latest"]
+file_suffixes = [".paths.txt"]
+```
+
+These are literal matches, not glob patterns. A `[collections.NAME.clean]` table
+can override either list for that collection; an empty list disables that category.
+Omitted lists use the defaults above. Select a collection target and optionally
+limit it to a relative subtree (no catalog is read):
+
+```sh
+c3s-data-pool clean --config config/dkrz.toml --collection c3s-cmip6 --subdir ScenarioMIP
+# Add --apply to delete after confirmation.
+```
+
+An explicit `--target` overrides the configured target and also works with
+`--config` alone to use the global rules.
+
 ## Develop
 
 ```sh
