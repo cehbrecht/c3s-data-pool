@@ -123,3 +123,23 @@ Require `COMPLETED`, exit `0:0`, and a summary with all entries verified and no 
 Keep original data until the builds and verification succeed. Verify checks
 file types and sizes, not checksums. After a failed or timed-out job, resolve
 errors and resubmit with `--apply`; completed files are retained.
+
+## Clean transfer artifacts
+
+Use the cleanup rules in `config/dkrz.toml`, scoped to ScenarioMIP:
+
+```sh
+# Preview; no data is deleted.
+sbatch --account=ACCOUNT scripts/levante-clean.sbatch c3s-cmip6 --subdir ScenarioMIP
+tail -F logs/c3s-cmip6-clean-dry-run-batch-JOB_ID.log
+# After the preview finishes and its matches have been reviewed:
+sbatch --account=ACCOUNT scripts/levante-clean.sbatch c3s-cmip6 --subdir ScenarioMIP --apply
+tail -F logs/c3s-cmip6-clean-apply-batch-JOB_ID.log
+```
+
+The script requests one CPU for four hours. Defaults are dry-run and silent batch
+output. Add `--verbose` for detailed Slurm output (`c3s-clean-JOB_ID.out`).
+Omitting `--subdir` scans the entire collection target; `--config FILE` selects
+another config. No catalog is downloaded. With the example rules, cleanup removes
+`latest` directories/symlinks and `*.paths.txt` files/symlinks without following
+symlinks. Real `latest` directory contents are deleted. Other versioned data remains.

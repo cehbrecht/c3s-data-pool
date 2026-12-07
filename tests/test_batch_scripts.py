@@ -249,3 +249,71 @@ def test_cordex_recovery_batch_targets_active_pool(batch_env, apply):
     assert options[:2] == ["-m", "c3s_data_pool.recovery"]
     assert options[options.index("--target") + 1] == "/work/ik1017/C3SCORDEX/data/c3s-cordex"
     assert ("--apply" in options) == apply
+
+
+@pytest.mark.parametrize("mode", [None, "--dry-run", "--apply"])
+def test_clean_batch_scopes_and_logs(batch_env, mode):
+    args = ["c3s-cmip6", "--subdir", "ScenarioMIP", "--config", "config/dkrz.toml"]
+    if mode:
+        args.append(mode)
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-clean.sbatch"), *args],
+        env=batch_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    selected = mode or "--dry-run"
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "clean",
+        "--config",
+        "config/dkrz.toml",
+        "--collection",
+        "c3s-cmip6",
+        selected,
+        "--batch",
+        "--subdir",
+        "ScenarioMIP",
+        "--log-file",
+        f"logs/c3s-cmip6-clean-{selected[2:]}-batch-12345.log",
+    ]
+
+
+def test_clean_batch_defaults_and_exit_status(batch_env):
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-clean.sbatch")],
+        env={**batch_env, "MOCK_EXIT": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "--dry-run\n" in result.stdout
+    assert "--apply" not in result.stdout
+    assert "--subdir" not in result.stdout
+    assert "c3s-cmip6\n" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--subdir"],
+        ["--apply", "--dry-run"],
+        ["--progress"],
+        ["../escape"],
+        ["--subdir", "ScenarioMIP", "--subdir", "CMIP"],
+        ["--config"],
+        ["--typo"],
+    ],
+)
+def test_clean_batch_rejects_bad_options(batch_env, args):
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-clean.sbatch"), *args],
+        env=batch_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
