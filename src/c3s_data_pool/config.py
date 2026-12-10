@@ -172,3 +172,19 @@ def inventory_target(config=None, collection=None, target=None):
     if any(char in str(target) for char in "*?[]\x00"):
         raise ValueError("inventory target must not contain glob characters or NUL")
     return target
+
+
+def build_catalog_options(config=None, collection=None, target=None, template=None):
+    """Use a collection's target as inventory root and catalog as metadata template."""
+    root = inventory_target(config, collection, target)
+    if template is None:
+        if config is None:
+            raise ValueError("build-catalog requires --template or --config and --collection")
+        config_path, collections = _read_config(config)
+        template = collections[collection].get("catalog")
+        if not isinstance(template, str) or not template.strip():
+            raise ValueError(f"{collection}: catalog must be a non-empty string")
+        template = catalog_location(template, config_path.parent)
+    else:
+        template = catalog_location(str(template), Path.cwd())
+    return root, template

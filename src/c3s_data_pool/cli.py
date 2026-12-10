@@ -5,6 +5,7 @@ import logging
 import sys
 from pathlib import Path
 
+from .build_catalog import add_build_catalog_parser, run_build_catalog
 from .catalog import process_catalog
 from .catalog_update import update_catalog
 from .clean import add_clean_parser, run_clean
@@ -41,6 +42,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     add_clean_parser(commands)
     add_inventory_parser(commands)
+    add_build_catalog_parser(commands)
     for command in ("build", "verify", "update-catalog"):
         sub = commands.add_parser(command)
         if command == "update-catalog":
@@ -129,6 +131,8 @@ def main(argv=None):
         return run_clean(args)
     if args.command == "inventory":
         return run_inventory(args)
+    if args.command == "build-catalog":
+        return run_build_catalog(args)
     if args.command == "update-catalog":
         try:
             settings = catalog_update_options(
