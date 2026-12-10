@@ -195,3 +195,128 @@ def test_bad_header(tmp_path, fake_find):
     output = tmp_path / "inventory.csv"
     assert main(["inventory", "--target", ROOT, "--output", str(output)]) == 1
     assert not output.exists()
+
+
+def write_sample_inventory(tmp_path, count=30):
+    inventory = tmp_path / "sample.csv"
+    paths = []
+    with inventory.open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["path", "size", "mode", "last_db_update"])
+        for index in range(count):
+            path = tmp_path / f"file-{index}.nc"
+            path.write_bytes(b"data")
+            paths.append(path)
+            writer.writerow([str(path), 4, 33188, "2026-12-09 00:00:00"])
+    return inventory, paths
+
+
+def test_verify_default_stats_only_ten_files(tmp_path, fake_find, monkeypatch, capsys):
+    inventory, paths = write_sample_inventory(tmp_path)
+    _, calls = fake_find
+    original = Path.stat
+    checked = []
+
+    def tracked(path, *args, **kwargs):
+        if path in paths:
+            checked.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", tracked)
+    before = inventory.read_bytes()
+    assert main(["inventory", "--verify", str(inventory)]) == 0
+    assert len(checked) == 10
+    assert len(set(checked)) == 10
+    assert not calls
+    assert inventory.read_bytes() == before
+    output = capsys.readouterr().err
+    assert "sample check only" in output
+    assert "inventory_rows=30 checked=10 matched=10 failures=0" in output
+
+
+def test_verify_custom_sample_reproducible(tmp_path):
+    inventory, _ = write_sample_inventory(tmp_path)
+    results = []
+    for index in range(2):
+        log = tmp_path / f"sample-{index}.log"
+        assert (
+            main(
+                [
+                    "inventory",
+                    "--verify",
+                    str(inventory),
+                    "--sample-size",
+                    "5",
+                    "--log-file",
+                    str(log),
+                ]
+            )
+            == 0
+        )
+        results.append(
+            [
+                line.split("sample OK", 1)[1]
+                for line in log.read_text().splitlines()
+                if "sample OK" in line
+            ]
+        )
+    assert results[0] == results[1]
+    assert len(results[0]) == 5
+
+
+def test_verify_reports_mismatch_missing_and_type_and_continues(tmp_path, capsys):
+    inventory, paths = write_sample_inventory(tmp_path, count=4)
+    paths[0].write_bytes(b"changed size")
+    paths[1].unlink()
+    paths[2].unlink()
+    paths[2].mkdir()
+    assert main(["inventory", "--verify", str(inventory)]) == 1
+    output = capsys.readouterr().err
+    assert "size mismatch: indexed=4 actual=12" in output
+    assert "not a regular file" in output
+    assert "checked=4 matched=1 failures=3" in output
+
+
+def test_verify_optional_target_enforces_scope_before_stat(tmp_path, fake_find, capsys):
+    inventory, _ = write_sample_inventory(tmp_path)
+    assert main(["inventory", "--verify", str(inventory), "--target", ROOT]) == 1
+    assert "path outside target" in capsys.readouterr().err
+    assert not fake_find[1]
+
+
+def test_verify_empty_is_incomplete(tmp_path, capsys):
+    inventory, _ = write_sample_inventory(tmp_path, count=0)
+    assert main(["inventory", "--verify", str(inventory)]) == 1
+    assert "cannot verify an empty inventory" in capsys.readouterr().err
+
+
+def test_verify_log_cannot_modify_inventory(tmp_path):
+    inventory, _ = write_sample_inventory(tmp_path)
+    original = inventory.read_bytes()
+    assert main(["inventory", "--verify", str(inventory), "--log-file", str(inventory)]) == 2
+    assert inventory.read_bytes() == original
+
+
+def test_sample_size_requires_verify(tmp_path, fake_find):
+    assert (
+        main(
+            [
+                "inventory",
+                "--target",
+                ROOT,
+                "--output",
+                str(tmp_path / "inventory.csv"),
+                "--sample-size",
+                "5",
+            ]
+        )
+        == 2
+    )
+    assert not fake_find[1]
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc"])
+def test_invalid_sample_size(tmp_path, value):
+    with pytest.raises(SystemExit) as exc:
+        main(["inventory", "--verify", str(tmp_path / "sample.csv"), "--sample-size", value])
+    assert exc.value.code == 2

@@ -63,6 +63,22 @@ No Slurm job is needed for this metadata-index query. `limscaup-find` must be on
 `PATH`; it is not installed by this Python package. `--log-file`, `--verbose`,
 `--silent` and `--batch` are supported.
 
+Compare a sample from an existing inventory with live file types and exact sizes:
+
+```sh
+c3s-data-pool inventory --verify catalogs/c3s-cmip6-inventory-20261210.csv
+# Optionally change the number of checks:
+c3s-data-pool inventory --verify catalogs/c3s-cmip6-inventory-20261210.csv --sample-size 20
+```
+
+Verification reads the CSV locally and selects a reproducible sample spread across
+its rows (default: 10, or all rows if fewer). Only sampled data paths receive a
+`stat` call; no contents are read and LimScaup is not invoked. Missing files, type
+errors and size mismatches are logged, and cause a non-zero exit status. An empty
+inventory also fails. The input is never modified. Config is optional; supplying
+`--config`/`--collection` or `--target` additionally validates inventory path scope.
+A matching sample is not verification of the full pool, file contents or index freshness.
+
 ## Update an existing catalog
 
 Add or refresh `size` from actual source-file metadata and set `mip_era`, preserving

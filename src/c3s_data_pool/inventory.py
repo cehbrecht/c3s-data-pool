@@ -3,7 +3,9 @@
 import csv
 import logging
 import os
+import random
 import shlex
+import stat
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -18,6 +20,13 @@ from .progress import Heartbeat
 LOG = logging.getLogger("c3s-data-pool")
 
 
+def sample_size(value):
+    number = int(value)
+    if number <= 0:
+        raise ValueError("sample size must be positive")
+    return number
+
+
 def add_inventory_parser(commands):
     sub = commands.add_parser("inventory", help="export indexed NetCDF metadata with limscaup-find")
     sub.add_argument("--config", type=Path)
@@ -26,7 +35,20 @@ def add_inventory_parser(commands):
         "--target", type=Path, help="explicit target, overriding the collection target"
     )
     sub.add_argument("--subdir", help="relative subtree, e.g. ScenarioMIP")
-    sub.add_argument("--output", required=True, type=Path, help="new local inventory .csv file")
+    action = sub.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path, help="new local inventory .csv file")
+    action.add_argument(
+        "--verify",
+        type=Path,
+        metavar="CSV",
+        help="sample live sizes from an existing inventory; no LimScaup query",
+    )
+    sub.add_argument(
+        "--sample-size",
+        type=sample_size,
+        metavar="N",
+        help="number of live file checks for --verify (default: 10)",
+    )
     sub.add_argument("--log-file", type=Path)
     sub.add_argument("--batch", action="store_true", help="default to silent console output")
     verbosity = sub.add_mutually_exclusive_group()
@@ -34,12 +56,8 @@ def add_inventory_parser(commands):
     verbosity.add_argument("--silent", action="store_true")
 
 
-def validate_inventory(filename, target):
-    """Check export structure and scope, without stat calls against the data pool."""
-    rows = 0
-    indexed_bytes = 0
-    zero_sizes = 0
-    snapshots = set()
+def inventory_rows(filename, target=None):
+    """Read and validate metadata without stat calls against the data pool."""
     with filename.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream, strict=True)
         if not reader.fieldnames or not {"path", "size"}.issubset(reader.fieldnames):
@@ -53,7 +71,7 @@ def validate_inventory(filename, target):
             if not path.is_absolute():
                 raise ValueError(f"inventory row {rows}: expected an absolute path")
             try:
-                relative = path.relative_to(target)
+                relative = path.relative_to(target if target is not None else path.anchor)
                 relative_path(str(relative))
             except ValueError as exc:
                 raise ValueError(f"inventory row {rows}: path outside target or invalid") from exc
@@ -62,8 +80,6 @@ def validate_inventory(filename, target):
             size = row["size"]
             if not size.isascii() or not size.isdigit():
                 raise ValueError(f"inventory row {rows}: size must be a non-negative integer")
-            indexed_bytes += int(size)
-            zero_sizes += int(size) == 0
             if "mode" in row:
                 try:
                     regular = int(row["mode"]) & 0o170000 == 0o100000
@@ -71,9 +87,76 @@ def validate_inventory(filename, target):
                     raise ValueError(f"inventory row {rows}: invalid POSIX mode") from exc
                 if not regular:
                     raise ValueError(f"inventory row {rows}: expected a regular file")
-            if row.get("last_db_update"):
-                snapshots.add(row["last_db_update"])
+            yield row
+
+
+def validate_inventory(filename, target):
+    """Check export structure and scope, without stat calls against the data pool."""
+    rows = 0
+    indexed_bytes = 0
+    zero_sizes = 0
+    snapshots = set()
+    for rows, row in enumerate(inventory_rows(filename, target), 1):
+        indexed_bytes += int(row["size"])
+        zero_sizes += int(row["size"]) == 0
+        if row.get("last_db_update"):
+            snapshots.add(row["last_db_update"])
     return rows, indexed_bytes, zero_sizes, snapshots
+
+
+def verify_inventory(filename, target=None, limit=10):
+    """Reservoir-sample a reproducible spread of rows, then stat only that sample."""
+    sample = []
+    randomizer = random.Random(0)
+    total = 0
+    with Heartbeat("inventory-verify") as heartbeat:
+        heartbeat.update("selecting sample", filename)
+        for total, row in enumerate(inventory_rows(filename, target), 1):
+            if total % 10000 == 0:
+                heartbeat.update("selecting sample", filename, total)
+            if len(sample) < limit:
+                sample.append((total, row))
+            else:
+                slot = randomizer.randrange(total)
+                if slot < limit:
+                    sample[slot] = (total, row)
+        LOG.info(
+            "sample check only: selected=%s inventory_rows=%s; no checksums or LimScaup query",
+            len(sample),
+            total,
+        )
+        failures = 0
+        for checked, (row_number, row) in enumerate(sorted(sample), 1):
+            path = Path(row["path"])
+            expected = int(row["size"])
+            heartbeat.update("checking sampled file", path, checked - 1, len(sample))
+            try:
+                actual = path.stat()
+                if not stat.S_ISREG(actual.st_mode):
+                    raise ValueError("not a regular file")
+                if actual.st_size != expected:
+                    raise ValueError(f"size mismatch: indexed={expected} actual={actual.st_size}")
+                LOG.info(
+                    "sample OK row=%s indexed=%s actual=%s path=%s",
+                    row_number,
+                    expected,
+                    actual.st_size,
+                    path,
+                )
+            except (OSError, ValueError) as exc:
+                failures += 1
+                LOG.error("sample failed row=%s path=%s: %s", row_number, path, exc)
+        if not total:
+            LOG.error("cannot verify an empty inventory")
+            failures += 1
+        LOG.info(
+            "inventory sample summary: inventory_rows=%s checked=%s matched=%s failures=%s",
+            total,
+            len(sample),
+            len(sample) - failures if total else 0,
+            failures,
+        )
+    return 1 if failures else 0
 
 
 def export_inventory(target, output):
@@ -129,15 +212,23 @@ def export_inventory(target, output):
 
 def run_inventory(args):
     try:
-        target = inventory_target(args.config, args.collection, args.target)
+        target = None
+        if args.verify is None or any(
+            value is not None for value in (args.config, args.collection, args.target)
+        ):
+            target = inventory_target(args.config, args.collection, args.target)
         if args.subdir is not None:
+            if target is None:
+                raise ValueError("--subdir requires a configured or explicit target")
             target = target / relative_path(args.subdir)
-        output = args.output.expanduser().absolute()
+        if args.verify is None and args.sample_size is not None:
+            raise ValueError("--sample-size requires --verify")
+        output = (args.verify if args.verify is not None else args.output).expanduser().absolute()
         if output.suffix != ".csv":
-            raise ValueError("inventory output must be a .csv file")
-        if output.exists() or output.is_symlink():
+            raise ValueError("inventory file must be a .csv file")
+        if args.verify is None and (output.exists() or output.is_symlink()):
             raise ValueError(f"output already exists: {output}")
-        if output.resolve().is_relative_to(target):
+        if args.verify is None and output.resolve().is_relative_to(target):
             raise ValueError("save the inventory outside the queried data subtree")
         if args.config is not None and output.resolve() == args.config.resolve():
             raise ValueError("output must differ from config")
@@ -151,11 +242,13 @@ def run_inventory(args):
                 for path in protected
             ):
                 raise ValueError("log file must differ from config and output")
-            if log.is_relative_to(target):
+            if target is not None and log.is_relative_to(target):
                 raise ValueError("log file must be outside the queried data subtree")
         else:
             state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
-            if (state / "c3s-data-pool/logs").resolve().is_relative_to(target):
+            if target is not None and (state / "c3s-data-pool/logs").resolve().is_relative_to(
+                target
+            ):
                 raise ValueError("default log directory must be outside the queried data subtree")
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Cannot configure inventory: {exc}", file=sys.stderr)
@@ -165,17 +258,34 @@ def run_inventory(args):
         with RunOutput(
             args.log_file, "inventory", verbose=verbose, silent=not verbose
         ) as logging_output:
-            LOG.info("mode=inventory target=%s output=%s", target, output)
+            LOG.info(
+                "mode=%s target=%s %s=%s",
+                "inventory-verify" if args.verify is not None else "inventory",
+                target or "not specified",
+                "input" if args.verify is not None else "output",
+                output,
+            )
             try:
-                code = export_inventory(target, output)
+                if args.verify is not None:
+                    code = verify_inventory(output, target, args.sample_size or 10)
+                else:
+                    code = export_inventory(target, output)
             except FileNotFoundError as exc:
-                LOG.error("inventory failed: %s; limscaup-find must be available on PATH", exc)
+                LOG.error(
+                    "inventory failed: %s%s",
+                    exc,
+                    "; limscaup-find must be available on PATH" if args.verify is None else "",
+                )
                 code = 1
             except (OSError, ValueError, csv.Error) as exc:
                 LOG.error("inventory failed: %s", exc)
                 code = 1
             except KeyboardInterrupt:
-                LOG.error("inventory interrupted; output was not published")
+                LOG.error(
+                    "inventory interrupted; verification is incomplete"
+                    if args.verify is not None
+                    else "inventory interrupted; output was not published"
+                )
                 code = 130
             logging_output.finish(code, "Inventory")
             return code
