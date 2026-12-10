@@ -81,6 +81,21 @@ A matching sample is not verification of the full pool, file contents or index f
 
 ## Update an existing catalog
 
+To create a new CMIP6 candidate from an inventory instead of updating an existing
+file list:
+
+```sh
+c3s-data-pool build-catalog --config config/dkrz.toml --collection c3s-cmip6 \
+  --inventory catalogs/c3s-cmip6-inventory-20261210.csv \
+  --output catalogs/c3s-cmip6_v20261210.csv.gz
+```
+
+The configured catalog supplies the schema and reusable metadata. No data-pool
+access or Slurm job is needed. New files get path-derived CMIP6 facets and indexed
+sizes; unavailable rich metadata stays blank and is reported for review. See
+[catalog creation details](docs/build-catalog.md). This does not change the config
+or publish a release.
+
 Add or refresh `size` from actual source-file metadata and set `mip_era`, preserving
 the existing paths, row order and other columns. CMIP5 and CORDEX already use
 published `_v2` catalogs and need no update. For another catalog or revision,
