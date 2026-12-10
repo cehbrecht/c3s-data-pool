@@ -9,6 +9,7 @@ from .catalog import process_catalog
 from .catalog_update import update_catalog
 from .clean import add_clean_parser, run_clean
 from .config import catalog_update_options, load_config
+from .inventory import add_inventory_parser, run_inventory
 from .output import RunOutput
 from .stats import Stats
 
@@ -39,6 +40,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     add_clean_parser(commands)
+    add_inventory_parser(commands)
     for command in ("build", "verify", "update-catalog"):
         sub = commands.add_parser(command)
         if command == "update-catalog":
@@ -125,6 +127,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "clean":
         return run_clean(args)
+    if args.command == "inventory":
+        return run_inventory(args)
     if args.command == "update-catalog":
         try:
             settings = catalog_update_options(

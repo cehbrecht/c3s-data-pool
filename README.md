@@ -37,6 +37,32 @@ Check versions in the [main Intake catalog](https://raw.githubusercontent.com/cp
 For migrations, use fixed local snapshots or URLs pinned to a Git commit.
 Remote catalogs are cached locally and streamed row by row.
 
+## Export a file inventory
+
+To export the indexed NetCDF files currently in a retained pool, run on Levante:
+
+```sh
+c3s-data-pool inventory --config config/dkrz.toml --collection c3s-cmip6 \
+  --output catalogs/c3s-cmip6-inventory-20261210.csv
+```
+
+This calls `limscaup-find` on the collection **target**, without walking Lustre or
+reading data files. Add `--subdir ScenarioMIP` to restrict the query, or use
+`--target PATH` without a config. It selects regular `.nc` files outside `latest`
+directories and preserves the raw CSV columns, including indexed sizes. Output
+must be a new `.csv` outside the queried subtree; no `--apply` is required because
+only a metadata export is written. Failures do not publish partial output.
+
+The timestamped log records the command, tool output, row count and snapshot dates
+when supplied in the CSV. Missing snapshot dates are reported as unavailable, not
+replaced with the query date. LimScaup's index can be stale and its sizes may be
+block-based; this export is **not yet an Intake catalog or live size verification**.
+Compare some sizes with `stat` before using them as exact byte counts. See the
+[DKRZ documentation](https://docs.dkrz.de/doc/levante/limscaup.html).
+No Slurm job is needed for this metadata-index query. `limscaup-find` must be on
+`PATH`; it is not installed by this Python package. `--log-file`, `--verbose`,
+`--silent` and `--batch` are supported.
+
 ## Update an existing catalog
 
 Add or refresh `size` from actual source-file metadata and set `mip_era`, preserving
