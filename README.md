@@ -200,6 +200,21 @@ plus the number of indexed positives and live checks. Check `last_db_update`
 when interpreting the results. Recent directories can be absent from the index,
 and indexed positives are not rechecked. There is no deletion mode.
 
+Add `--check-outer` to check whether the outer versions contain anything else:
+
+```sh
+c3s-data-pool nested-versions --config config/dkrz.toml --collection c3s-cmip6 \
+  --check-outer --log-file nested-versions-outer.log
+```
+
+The same index query identifies the pairs. For each pair, the command also
+reads the outer directory on Lustre, stopping at the first sibling. The
+`outer-versions` summary counts directories containing only the matching
+directory (`only_duplicate`), those with siblings (`other_entries`), and
+inconclusive checks (`unknown`). The log gives one example sibling when found.
+Hidden entries and symlinks count. Check the inner summary separately to
+see whether the matching directories themselves are empty.
+
 ## Clean transfer artifacts
 
 After synchronization, preview removal of directories/symlinks named exactly

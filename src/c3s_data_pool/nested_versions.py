@@ -25,6 +25,11 @@ def add_nested_versions_parser(commands):
         "nested-versions", help="report repeated version directories and check apparent empties"
     )
     add_query_options(sub)
+    sub.add_argument(
+        "--check-outer",
+        action="store_true",
+        help="check whether each outer directory contains only the matching version directory",
+    )
 
 
 def duplicate(path):
@@ -59,7 +64,31 @@ def indexed_versions(filename, target):
     return candidates | populated, populated
 
 
-def report_versions(target, heartbeat):
+def check_outer(fd, path):
+    """Stop at the first sibling. A missing or replaced duplicate is inconclusive."""
+    found = False
+    with os.scandir(fd) as entries:
+        for entry in entries:
+            if entry.name != path.name:
+                LOG.info("outer has other entries (live) %s example=%r", path.parent, entry.name)
+                return "other_entries"
+            found = entry.is_dir(follow_symlinks=False)
+    if not found:
+        raise OSError("matching version directory missing or replaced")
+    LOG.info("outer contains only duplicate (live) %s", path.parent)
+    return "only_duplicate"
+
+
+def inner_empty(parent_fd, name):
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+    try:
+        with os.scandir(fd) as entries:
+            return next(entries, None) is None
+    finally:
+        os.close(fd)
+
+
+def report_versions(target, heartbeat, *, check_parents=False):
     with TemporaryDirectory(prefix="c3s-nested-versions-") as directory:
         export = Path(directory) / "versions.csv"
         # Include every entry type directly under a pair, even hidden files and links.
@@ -80,22 +109,42 @@ def report_versions(target, heartbeat):
         candidates, populated = indexed_versions(export, target)
 
     empty = live_populated = errors = 0
+    outer = dict(only_duplicate=0, other_entries=0, unknown=0)
     for i, path in enumerate(sorted(candidates)):
-        if path in populated:
+        indexed = path in populated
+        if indexed:
             LOG.info("non-empty (index) %s", path)
-            continue
-        heartbeat.update("checking apparent empties", path, i, len(candidates))
+            if not check_parents:
+                continue
+        heartbeat.update("checking version directories", path, i, len(candidates))
         try:
-            with open_root(path) as fd, os.scandir(fd) as entries:
-                if next(entries, None) is None:
-                    empty += 1
-                    LOG.info("empty (live) %s", path)
-                else:
-                    live_populated += 1
-                    LOG.info("non-empty (live) %s", path)
+            # Reuse the anchored outer directory for both checks.
+            with open_root(path.parent) as fd:
+                if check_parents:
+                    try:
+                        outer[check_outer(fd, path)] += 1
+                    except OSError as exc:
+                        outer["unknown"] += 1
+                        LOG.error("outer unknown %s: %s", path.parent, exc)
+                if indexed:
+                    continue
+                try:
+                    if inner_empty(fd, path.name):
+                        empty += 1
+                        LOG.info("empty (live) %s", path)
+                    else:
+                        live_populated += 1
+                        LOG.info("non-empty (live) %s", path)
+                except OSError as exc:
+                    errors += 1
+                    LOG.error("unknown %s: %s", path, exc)
         except OSError as exc:
-            errors += 1
-            LOG.error("unknown %s: %s", path, exc)
+            if check_parents:
+                outer["unknown"] += 1
+                LOG.error("outer unknown %s: %s", path.parent, exc)
+            if not indexed:
+                errors += 1
+                LOG.error("unknown %s: %s", path, exc)
     LOG.info(
         "nested-versions summary: candidates=%d empty=%d non_empty=%d unknown=%d "
         "indexed_non_empty=%d live_checks=%d",
@@ -106,7 +155,15 @@ def report_versions(target, heartbeat):
         len(populated),
         len(candidates) - len(populated),
     )
-    return 1 if errors else 0
+    if check_parents:
+        LOG.info(
+            "outer-versions summary: candidates=%d only_duplicate=%d other_entries=%d unknown=%d",
+            len(candidates),
+            outer["only_duplicate"],
+            outer["other_entries"],
+            outer["unknown"],
+        )
+    return 1 if errors or outer["unknown"] else 0
 
 
 def run_nested_versions(args):
@@ -133,7 +190,7 @@ def run_nested_versions(args):
             LOG.info("mode=nested-versions target=%s", target)
             try:
                 with Heartbeat("nested-versions") as heartbeat:
-                    code = report_versions(target, heartbeat)
+                    code = report_versions(target, heartbeat, check_parents=args.check_outer)
             except (OSError, ValueError, csv.Error) as exc:
                 LOG.error("nested-versions failed: %s", exc)
                 code = 1

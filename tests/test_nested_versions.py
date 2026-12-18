@@ -123,3 +123,42 @@ def test_query_failure_no_fallback(tmp_path, monkeypatch, capsys):
     assert main(["nested-versions", "--target", str(tmp_path / "pool")]) == 1
     report = capsys.readouterr().err
     assert "offline" in report and "summary" not in report
+
+
+def test_check_outer(tmp_path, index, capsys):
+    rows, calls = index
+    root = tmp_path / "pool"
+    only, data, hidden, subdir, link = [root / name / PAIR for name in "abcde"]
+    for path in (only, data, hidden, subdir, link):
+        path.mkdir(parents=True)
+        rows.append((path, DIR))
+    (data.parent / "data.nc").touch()
+    (hidden.parent / ".partial").touch()
+    (subdir.parent / "other").mkdir()
+    (link.parent / "broken").symlink_to("missing")
+    rows.extend([(only, DIR), (data / "indexed.nc", FILE)])
+    assert main(["nested-versions", "--target", str(root), "--check-outer"]) == 0
+    report = capsys.readouterr().err
+    assert len(calls) == 1
+    assert "candidates=5 empty=4 non_empty=1 unknown=0" in report
+    assert (
+        "outer-versions summary: candidates=5 only_duplicate=1 other_entries=4 unknown=0" in report
+    )
+    assert f"outer contains only duplicate (live) {only.parent}" in report
+    assert "example='data.nc'" in report
+    assert (data.parent / "data.nc").exists()
+
+
+def test_outer_stale_or_replaced(tmp_path, index, capsys):
+    rows, _ = index
+    root = tmp_path / "pool"
+    missing, replaced, gone = [root / name / PAIR for name in "abc"]
+    missing.parent.mkdir(parents=True)
+    replaced.parent.mkdir(parents=True)
+    replaced.symlink_to(missing.parent)
+    rows.extend([(missing, DIR), (replaced, DIR), (gone, DIR)])
+    assert main(["nested-versions", "--target", str(root), "--check-outer"]) == 1
+    report = capsys.readouterr().err
+    assert (
+        "outer-versions summary: candidates=3 only_duplicate=0 other_entries=0 unknown=3" in report
+    )
