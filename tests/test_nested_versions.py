@@ -239,6 +239,7 @@ def test_repair_alias_and_read_only_options(command, tmp_path, index, capsys):
     report = capsys.readouterr().err
     assert "nested-versions summary: candidates=1 empty=1" in report
     assert "review summary: inner=1 outer=1 grid=1 variable=1 total=4" in report
+    assert "Repair report completed. Log:" in report
     with pytest.raises(SystemExit) as exc:
         main([*args, "--apply"])
     assert exc.value.code == 2

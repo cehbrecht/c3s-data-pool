@@ -181,7 +181,7 @@ and writes reports. The previous command name `nested-versions` remains an alias
 with the same options and summary fields.
 
 ```sh
-c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --log-file nested-versions.log
 ```
 
@@ -205,7 +205,7 @@ and indexed positives are not rechecked. There is no deletion mode.
 Add `--check-outer` to check whether the outer versions contain anything else:
 
 ```sh
-c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --check-outer --log-file nested-versions-outer.log
 ```
 
@@ -223,7 +223,7 @@ Use `--check-ancestors` for a log-only report. To also save a new CSV, use
 `--plan`, which implies both ancestor and outer checks:
 
 ```sh
-c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --plan nested-versions-review.csv --log-file nested-versions-review.log
 ```
 

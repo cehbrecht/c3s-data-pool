@@ -314,7 +314,7 @@ def run_repair(args):
             except KeyboardInterrupt:
                 LOG.error("%s interrupted", args.command)
                 code = 130
-            output.finish(code, "Nested version report")
+            output.finish(code, "Repair report")
             return code
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Cannot configure {args.command}: {exc}", file=sys.stderr)
