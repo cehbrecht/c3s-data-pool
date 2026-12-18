@@ -148,11 +148,11 @@ def clean_options(config=None, collection=None, target=None):
     return Path(target).expanduser().absolute(), rules
 
 
-def inventory_target(config=None, collection=None, target=None):
+def inventory_target(config=None, collection=None, target=None, *, command="inventory"):
     """Select a target without resolving or inspecting the data filesystem."""
     if config is not None:
         if not collection:
-            raise ValueError("inventory --config requires --collection")
+            raise ValueError(f"{command} --config requires --collection")
         config_path, collections = _read_config(config)
         values = collections.get(collection)
         if not isinstance(values, dict):
@@ -163,14 +163,14 @@ def inventory_target(config=None, collection=None, target=None):
                 raise ValueError(f"{collection}: target must be a non-empty string")
             target = config_path.parent / Path(value).expanduser()
     elif collection is not None:
-        raise ValueError("inventory --collection requires --config")
+        raise ValueError(f"{command} --collection requires --config")
     if target is None:
-        raise ValueError("inventory requires --target or --config and --collection")
+        raise ValueError(f"{command} requires --target or --config and --collection")
     target = Path(target).expanduser().absolute()
     if target == Path(target.anchor) or ".." in target.parts:
-        raise ValueError("inventory target must be a subtree without traversal components")
+        raise ValueError(f"{command} target must be a subtree without traversal components")
     if any(char in str(target) for char in "*?[]\x00"):
-        raise ValueError("inventory target must not contain glob characters or NUL")
+        raise ValueError(f"{command} target must not contain glob characters or NUL")
     return target
 
 

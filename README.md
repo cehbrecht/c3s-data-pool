@@ -174,6 +174,32 @@ removal of original paths, but in-place changes affect all links. Copies are
 independent. Verification checks types and sizes, not checksums.
 There is no pruning or synchronization; files absent from a catalog remain.
 
+## Inspect nested version directories on Levante
+
+Run this read-only report against the configured collection target:
+
+```sh
+c3s-data-pool nested-versions --config config/dkrz.toml --collection c3s-cmip6 \
+  --log-file nested-versions.log
+```
+
+Add `--subdir ScenarioMIP` to narrow the search, or use `--target PATH` for an
+explicit root. The command logs each inner directory whose name repeats its
+parent's exact eight-digit version, such as `tas/gn/v20191122/v20191122`.
+It skips paths under `latest` and never follows symlinks during live checks.
+
+One `limscaup-find` query retrieves version pairs and their immediate children.
+Any indexed child counts as **non-empty (index)**. For the remaining candidates,
+the command reads at most the first entry on Lustre, including hidden files,
+subdirectories and broken links. It reports **empty (live)** or **non-empty
+(live)**. Missing or inaccessible candidates are **unknown** and cause a
+nonzero exit. A failed query never triggers a recursive scan.
+
+The summary gives distinct candidate, empty, non-empty and unknown counts,
+plus the number of indexed positives and live checks. Check `last_db_update`
+when interpreting the results. Recent directories can be absent from the index,
+and indexed positives are not rechecked. There is no deletion mode.
+
 ## Clean transfer artifacts
 
 After synchronization, preview removal of directories/symlinks named exactly

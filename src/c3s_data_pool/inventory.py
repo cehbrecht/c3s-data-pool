@@ -29,12 +29,7 @@ def sample_size(value):
 
 def add_inventory_parser(commands):
     sub = commands.add_parser("inventory", help="export indexed NetCDF metadata with limscaup-find")
-    sub.add_argument("--config", type=Path)
-    sub.add_argument("--collection", help="collection whose target to query")
-    sub.add_argument(
-        "--target", type=Path, help="explicit target, overriding the collection target"
-    )
-    sub.add_argument("--subdir", help="relative subtree, e.g. ScenarioMIP")
+    add_query_options(sub)
     action = sub.add_mutually_exclusive_group(required=True)
     action.add_argument("--output", type=Path, help="new local inventory .csv file")
     action.add_argument(
@@ -49,6 +44,15 @@ def add_inventory_parser(commands):
         metavar="N",
         help="number of live file checks for --verify (default: 10)",
     )
+
+
+def add_query_options(sub):
+    sub.add_argument("--config", type=Path)
+    sub.add_argument("--collection", help="collection whose target to query")
+    sub.add_argument(
+        "--target", type=Path, help="explicit target, overriding the collection target"
+    )
+    sub.add_argument("--subdir", help="relative subtree, e.g. ScenarioMIP")
     sub.add_argument("--log-file", type=Path)
     sub.add_argument("--batch", action="store_true", help="default to silent console output")
     verbosity = sub.add_mutually_exclusive_group()
@@ -159,6 +163,19 @@ def verify_inventory(filename, target=None, limit=10):
     return 1 if failures else 0
 
 
+def run_find(command):
+    LOG.info("query_started_utc=%s", datetime.now(timezone.utc).isoformat())
+    LOG.info("command=%s", shlex.join(command))
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    for label, content in (("stdout", result.stdout), ("stderr", result.stderr)):
+        for line in content.splitlines():
+            LOG.info("limscaup %s: %s", label, line)
+    if result.returncode:
+        LOG.error("limscaup-find failed with exit status %s", result.returncode)
+        return 1
+    return 0
+
+
 def export_inventory(target, output):
     """Save the raw successful export atomically; retain all metadata columns."""
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -176,16 +193,9 @@ def export_inventory(target, output):
             "--save",
             str(temporary),
         ]
-        LOG.info("query_started_utc=%s", datetime.now(timezone.utc).isoformat())
-        LOG.info("command=%s", shlex.join(command))
         with Heartbeat("inventory") as heartbeat:
             heartbeat.update("querying LimScaup", target)
-            result = subprocess.run(command, capture_output=True, text=True, check=False)
-            for label, content in (("stdout", result.stdout), ("stderr", result.stderr)):
-                for line in content.splitlines():
-                    LOG.info("limscaup %s: %s", label, line)
-            if result.returncode:
-                LOG.error("limscaup-find failed with exit status %s", result.returncode)
+            if run_find(command):
                 return 1
             heartbeat.update("validating export", temporary)
             rows, size, zero_sizes, snapshots = validate_inventory(temporary, target)
