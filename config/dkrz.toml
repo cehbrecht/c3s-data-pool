@@ -1,6 +1,15 @@
 # Check current catalog versions in the main Intake catalog:
 # https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s.yaml
 
+# Active pool roots for limscaup-du, independent of migration targets.
+[report.pools]
+C3SCMIP5 = "/work/ik1017/C3SCMIP5/"
+C3SCMIP6 = "/work/ik1017/C3SCMIP6/"
+C3SCMIP6_DECADAL = "/work/ik1017/C3SCMIP6_DECADAL/"
+C3SCORDEX = "/work/ik1017/C3SCORDEX/"
+C3SATLAS = "/work/ik1017/C3SATLAS/"
+C3S-CICA-ATLAS = "/work/ik1017/C3S-CICA-ATLAS/"
+
 [clean]
 # Exact directory/symlink names and literal file suffixes; no glob patterns.
 directory_names = ["latest"]

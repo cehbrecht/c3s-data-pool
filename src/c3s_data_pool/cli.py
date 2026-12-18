@@ -12,6 +12,7 @@ from .clean import add_clean_parser, run_clean
 from .config import catalog_update_options, load_config
 from .inventory import add_inventory_parser, run_inventory
 from .output import RunOutput
+from .report import add_report_parser, run_report
 from .stats import Stats
 
 LOG = logging.getLogger("c3s-data-pool")
@@ -40,6 +41,7 @@ def confirm_apply(collections, method="hardlink"):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    add_report_parser(commands)
     add_clean_parser(commands)
     add_inventory_parser(commands)
     add_build_catalog_parser(commands)
@@ -127,6 +129,8 @@ def main(argv=None):
             )
             mode.add_argument("--dry-run", action="store_true", help="inspect only (default)")
     args = parser.parse_args(argv)
+    if args.command == "report":
+        return run_report(args)
     if args.command == "clean":
         return run_clean(args)
     if args.command == "inventory":

@@ -37,6 +37,24 @@ Check versions in the [main Intake catalog](https://raw.githubusercontent.com/cp
 For migrations, use fixed local snapshots or URLs pinned to a Git commit.
 Remote catalogs are cached locally and streamed row by row.
 
+## Report pool sizes on Levante
+
+Run from the repository root with [LimScaup](https://docs.dkrz.de/doc/levante/limscaup.html)
+on PATH. The report queries each directory in `[report.pools]` once, in config order.
+These are the active pool roots, independent of build and verification targets.
+
+```sh
+.conda-env/bin/c3s-data-pool report --config config/dkrz.toml
+.conda-env/bin/c3s-data-pool report --config config/dkrz.toml --format json > pools.json
+```
+
+Text (default) shows decimal TB, indexed path counts and the database timestamp
+for each pool. JSON includes exact byte counts and the UTC report generation time.
+Snapshots can lag recent transfers. Path counts include directories, and totals
+can count hardlinked data more than once. If a query fails or its summary cannot
+be read, the command exits nonzero and writes diagnostics to stderr without
+printing an incomplete total.
+
 ## Export a file inventory
 
 To export the indexed NetCDF files currently in a retained pool, run on Levante:
