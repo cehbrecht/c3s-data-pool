@@ -11,6 +11,7 @@ from .catalog_update import update_catalog
 from .clean import add_clean_parser, run_clean
 from .config import catalog_update_options, load_config
 from .inventory import add_inventory_parser, run_inventory
+from .nested_versions import add_repair_parser, run_repair
 from .output import RunOutput
 from .report import add_report_parser, run_report
 from .stats import Stats
@@ -44,6 +45,7 @@ def main(argv=None):
     add_report_parser(commands)
     add_clean_parser(commands)
     add_inventory_parser(commands)
+    add_repair_parser(commands)
     add_build_catalog_parser(commands)
     for command in ("build", "verify", "update-catalog"):
         sub = commands.add_parser(command)
@@ -133,6 +135,8 @@ def main(argv=None):
         return run_report(args)
     if args.command == "clean":
         return run_clean(args)
+    if args.command in {"repair", "nested-versions"}:
+        return run_repair(args)
     if args.command == "inventory":
         return run_inventory(args)
     if args.command == "build-catalog":

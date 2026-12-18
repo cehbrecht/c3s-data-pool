@@ -174,6 +174,75 @@ removal of original paths, but in-place changes affect all links. Copies are
 independent. Verification checks types and sizes, not checksums.
 There is no pruning or synchronization; files absent from a catalog remain.
 
+## Plan repairs for duplicate version directories on Levante
+
+Run `repair` against the configured collection target. It only inspects the data
+and writes reports. The previous command name `nested-versions` remains an alias
+with the same options and summary fields.
+
+```sh
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+  --log-file nested-versions.log
+```
+
+Add `--subdir ScenarioMIP` to narrow the search, or use `--target PATH` for an
+explicit root. The command logs each inner directory whose name repeats its
+parent's exact eight-digit version, such as `tas/gn/v20191122/v20191122`.
+It skips paths under `latest` and never follows symlinks during live checks.
+
+One `limscaup-find` query retrieves version pairs and their immediate children.
+Any indexed child counts as **non-empty (index)**. For the remaining candidates,
+the command reads at most the first entry on Lustre, including hidden files,
+subdirectories and broken links. It reports **empty (live)** or **non-empty
+(live)**. Missing or inaccessible candidates are **unknown** and cause a
+nonzero exit. A failed query never triggers a recursive scan.
+
+The summary gives distinct candidate, empty, non-empty and unknown counts,
+plus the number of indexed positives and live checks. Check `last_db_update`
+when interpreting the results. Recent directories can be absent from the index,
+and indexed positives are not rechecked. There is no deletion mode.
+
+Add `--check-outer` to check whether the outer versions contain anything else:
+
+```sh
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+  --check-outer --log-file nested-versions-outer.log
+```
+
+The same index query identifies the pairs. For each pair, the command also
+reads the outer directory on Lustre, stopping at the first sibling. The
+`outer-versions` summary counts directories containing only the matching
+directory (`only_duplicate`), those with siblings (`other_entries`), and
+inconclusive checks (`unknown`). The log gives one example sibling when found.
+Hidden entries and symlinks count. Check the inner summary separately to
+see whether the matching directories themselves are empty.
+
+### Trace empty branches for later review
+
+Use `--check-ancestors` for a log-only report. To also save a new CSV, use
+`--plan`, which implies both ancestor and outer checks:
+
+```sh
+.conda-env/bin/c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
+  --plan nested-versions-review.csv --log-file nested-versions-review.log
+```
+
+Starting with live-confirmed empty duplicates, the report works up through
+the outer version, grid and variable. It assumes the CMIP6 layout
+`table/variable/grid/version/version` and stops before the table or the
+selected root (including `--subdir`). Only grid names matching
+`g[nrm][a-z0-9]*` are considered. Each affected grid or variable is checked
+once, even when several empty branches share it. The first unrelated entry
+stops that branch and is logged. No unrelated subtree is walked.
+
+The CSV lists distinct absolute paths in child-first order. The `condition`
+column distinguishes directories observed `empty` from parents that would
+be empty only `after_children`. The latter must contain exactly the listed
+child directories. The CSV must be outside the collection target. Existing
+files are preserved and incomplete checks prevent publication.
+This is a snapshot for review. Any future cleanup must recheck the live
+directories. The command has no deletion mode.
+
 ## Clean transfer artifacts
 
 After synchronization, preview removal of directories/symlinks named exactly
