@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import sys
+from collections import defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,6 +30,18 @@ def add_nested_versions_parser(commands):
         "--check-outer",
         action="store_true",
         help="check whether each outer directory contains only the matching version directory",
+    )
+
+    sub.add_argument(
+        "--check-ancestors",
+        action="store_true",
+        help="include outer checks and trace empty branches up to the CMIP6 variable",
+    )
+    sub.add_argument(
+        "--plan",
+        type=Path,
+        metavar="CSV",
+        help="save a new bottom-up review CSV outside the target (implies --check-ancestors)",
     )
 
 
@@ -88,7 +101,69 @@ def inner_empty(parent_fd, name):
         os.close(fd)
 
 
-def report_versions(target, heartbeat, *, check_parents=False):
+def check_level(level, children, target, heartbeat):
+    """Group shared parents and stop at the first entry outside the empty branches."""
+    groups = defaultdict(set)
+    for child in children:
+        parent = child.parent
+        if parent == target or not parent.is_relative_to(target):
+            LOG.info("stop at scope boundary %s", target)
+            continue
+        if level == "grid" and not re.fullmatch(r"g[nrm][a-z0-9]*", parent.name):
+            LOG.warning("stop at unrecognized grid %s", parent)
+            continue
+        groups[parent].add(child.name)
+
+    eligible = set()
+    errors = 0
+    for i, (parent, expected) in enumerate(sorted(groups.items())):
+        heartbeat.update(f"checking {level} directories", parent, i, len(groups))
+        try:
+            with open_root(parent) as fd, os.scandir(fd) as entries:
+                for entry in entries:
+                    if entry.name not in expected:
+                        LOG.info("%s has other entries %s example=%r", level, parent, entry.name)
+                        break
+                    if not entry.is_dir(follow_symlinks=False):
+                        raise OSError(f"expected directory replaced: {entry.name}")
+                    expected.remove(entry.name)
+                else:
+                    if expected:
+                        raise OSError(f"missing expected children: {sorted(expected)}")
+                    eligible.add(parent)
+                    LOG.info("%s contains only affected branches %s", level, parent)
+        except OSError as exc:
+            errors += 1
+            LOG.error("%s unknown %s: %s", level, parent, exc)
+    LOG.info(
+        "%s summary: checked=%d only_affected=%d other_entries=%d unknown=%d",
+        level,
+        len(groups),
+        len(eligible),
+        len(groups) - len(eligible) - errors,
+        errors,
+    )
+    return eligible, errors
+
+
+def save_plan(filename, levels):
+    """Publish a complete review list without replacing an earlier report."""
+    filename.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".nested-versions-", dir=filename.parent) as directory:
+        temporary = Path(directory) / "plan.csv"
+        with temporary.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["level", "path", "condition"])
+            for level, paths in levels.items():
+                for path in sorted(paths):
+                    writer.writerow(
+                        [level, path, "empty" if level == "inner" else "after_children"]
+                    )
+        os.link(temporary, filename)
+    LOG.info("review plan saved to %s", filename)
+
+
+def report_versions(target, heartbeat, *, check_parents=False, ancestors=False, plan=None):
     with TemporaryDirectory(prefix="c3s-nested-versions-") as directory:
         export = Path(directory) / "versions.csv"
         # Include every entry type directly under a pair, even hidden files and links.
@@ -108,7 +183,11 @@ def report_versions(target, heartbeat, *, check_parents=False):
             return 1
         candidates, populated = indexed_versions(export, target)
 
-    empty = live_populated = errors = 0
+    ancestors = ancestors or plan is not None
+    check_parents = check_parents or ancestors
+    empty = set()
+    only_duplicate = set()
+    live_populated = errors = 0
     outer = dict(only_duplicate=0, other_entries=0, unknown=0)
     for i, path in enumerate(sorted(candidates)):
         indexed = path in populated
@@ -122,7 +201,10 @@ def report_versions(target, heartbeat, *, check_parents=False):
             with open_root(path.parent) as fd:
                 if check_parents:
                     try:
-                        outer[check_outer(fd, path)] += 1
+                        status = check_outer(fd, path)
+                        outer[status] += 1
+                        if status == "only_duplicate":
+                            only_duplicate.add(path)
                     except OSError as exc:
                         outer["unknown"] += 1
                         LOG.error("outer unknown %s: %s", path.parent, exc)
@@ -130,7 +212,7 @@ def report_versions(target, heartbeat, *, check_parents=False):
                     continue
                 try:
                     if inner_empty(fd, path.name):
-                        empty += 1
+                        empty.add(path)
                         LOG.info("empty (live) %s", path)
                     else:
                         live_populated += 1
@@ -149,7 +231,7 @@ def report_versions(target, heartbeat, *, check_parents=False):
         "nested-versions summary: candidates=%d empty=%d non_empty=%d unknown=%d "
         "indexed_non_empty=%d live_checks=%d",
         len(candidates),
-        empty,
+        len(empty),
         len(populated) + live_populated,
         errors,
         len(populated),
@@ -163,7 +245,26 @@ def report_versions(target, heartbeat, *, check_parents=False):
             outer["other_entries"],
             outer["unknown"],
         )
-    return 1 if errors or outer["unknown"] else 0
+    errors += outer["unknown"]
+    if ancestors:
+        eligible_outer = {p.parent for p in empty & only_duplicate if p.parent != target}
+        grids, grid_errors = check_level("grid", eligible_outer, target, heartbeat)
+        variables, variable_errors = check_level("variable", grids, target, heartbeat)
+        errors += grid_errors + variable_errors
+        levels = dict(inner=empty, outer=eligible_outer, grid=grids, variable=variables)
+        LOG.info(
+            "review summary: inner=%d outer=%d grid=%d variable=%d total=%d",
+            len(empty),
+            len(eligible_outer),
+            len(grids),
+            len(variables),
+            sum(map(len, levels.values())),
+        )
+        if plan and not errors:
+            save_plan(plan, levels)
+        elif plan:
+            LOG.error("incomplete checks: review plan not saved")
+    return 1 if errors else 0
 
 
 def run_nested_versions(args):
@@ -171,13 +272,20 @@ def run_nested_versions(args):
         target = inventory_target(
             args.config, args.collection, args.target, command="nested-versions"
         )
+        root = target
         if args.subdir is not None:
             target = inventory_target(
                 target=target / relative_path(args.subdir), command="nested-versions"
             )
         state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
         log = (args.log_file or state / "c3s-data-pool/logs").expanduser().resolve()
-        if log.is_relative_to(target.resolve()):
+        plan = args.plan.expanduser().absolute() if args.plan else None
+        if plan:
+            if plan.suffix != ".csv" or plan.exists() or plan.is_symlink():
+                raise ValueError("--plan requires a new .csv file")
+            if plan.resolve().is_relative_to(root.resolve()) or plan.resolve() == log:
+                raise ValueError("plan must be outside the target and differ from the log")
+        if log.is_relative_to(root.resolve()):
             raise ValueError("log must be outside the queried subtree")
         if args.config and (
             log == args.config.resolve() or (log.exists() and log.samefile(args.config))
@@ -190,7 +298,13 @@ def run_nested_versions(args):
             LOG.info("mode=nested-versions target=%s", target)
             try:
                 with Heartbeat("nested-versions") as heartbeat:
-                    code = report_versions(target, heartbeat, check_parents=args.check_outer)
+                    code = report_versions(
+                        target,
+                        heartbeat,
+                        check_parents=args.check_outer,
+                        ancestors=args.check_ancestors,
+                        plan=plan,
+                    )
             except (OSError, ValueError, csv.Error) as exc:
                 LOG.error("nested-versions failed: %s", exc)
                 code = 1

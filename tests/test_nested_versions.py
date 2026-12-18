@@ -162,3 +162,66 @@ def test_outer_stale_or_replaced(tmp_path, index, capsys):
     assert (
         "outer-versions summary: candidates=3 only_duplicate=0 other_entries=0 unknown=3" in report
     )
+
+
+def test_review_plan_shared_ancestors_and_blockers(tmp_path, index, capsys):
+    rows, calls = index
+    root = tmp_path / "pool"
+    table = root / "ScenarioMIP/model/experiment/member/Amon"
+    first = table / "hurs/gn" / PAIR
+    second = table / "hurs/gn/v20200101/v20200101"
+    third = table / "hurs/gr" / PAIR
+    other_version = table / "tas/gn" / PAIR
+    other_grid = table / "pr/gn" / PAIR
+    outer_sibling = table / "hus/gn" / PAIR
+    full = table / "hur/gn" / PAIR
+    for path in (first, second, third, other_version, other_grid, outer_sibling, full):
+        path.mkdir(parents=True)
+        rows.append((path, DIR))
+    (other_version.parents[1] / "v20190101").mkdir()
+    (other_grid.parents[2] / "gr").symlink_to("missing")
+    (outer_sibling.parent / ".hidden").touch()
+    (full / "data.nc").touch()
+    rows.append((first, DIR))
+    before = set(root.rglob("*"))
+    plan = tmp_path / "review.csv"
+    assert main(["nested-versions", "--target", str(root), "--plan", str(plan)]) == 0
+    assert len(calls) == 1
+    assert set(root.rglob("*")) == before
+    report = capsys.readouterr().err
+    assert "grid summary: checked=4 only_affected=3 other_entries=1 unknown=0" in report
+    assert "variable summary: checked=2 only_affected=1 other_entries=1 unknown=0" in report
+    assert "review summary: inner=6 outer=5 grid=3 variable=1 total=15" in report
+    with plan.open() as stream:
+        records = list(csv.DictReader(stream))
+    paths = [Path(row["path"]) for row in records]
+    assert len(set(paths)) == len(paths) == 15
+    assert paths[-1] == table / "hurs"
+    assert all(row["condition"] == "empty" for row in records[:6])
+    assert all(row["condition"] == "after_children" for row in records[6:])
+    assert table not in paths and full not in paths and outer_sibling.parent not in paths
+    assert other_version.parents[1] not in paths and other_grid.parents[2] not in paths
+    for i, path in enumerate(paths):
+        if path.parent in paths:
+            assert i < paths.index(path.parent)
+
+
+def test_ancestor_scope_and_plan_protection(tmp_path, index, capsys):
+    rows, calls = index
+    root = tmp_path / "pool"
+    inner = root / "tas/gn" / PAIR
+    inner.mkdir(parents=True)
+    rows.append((inner, DIR))
+    args = ["nested-versions", "--target", str(root), "--subdir", "tas/gn"]
+    assert main([*args, "--check-ancestors"]) == 0
+    assert "review summary: inner=1 outer=1 grid=0 variable=0 total=2" in capsys.readouterr().err
+    existing = tmp_path / "existing.csv"
+    existing.write_text("keep")
+    for filename in (existing, root / "plan.csv"):
+        assert main([*args, "--plan", str(filename)]) == 2
+    assert existing.read_text() == "keep"
+    assert len(calls) == 1
+    rows.append((inner.parents[1] / "v20210101/v20210101", DIR))
+    plan = tmp_path / "incomplete.csv"
+    assert main([*args, "--plan", str(plan)]) == 1
+    assert not plan.exists()
