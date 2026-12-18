@@ -21,9 +21,16 @@ LOG = logging.getLogger("c3s-data-pool")
 VERSION = r"v[0-9]{8}"
 
 
-def add_nested_versions_parser(commands):
+def add_repair_parser(commands):
     sub = commands.add_parser(
-        "nested-versions", help="report repeated version directories and check apparent empties"
+        "repair",
+        aliases=["nested-versions"],
+        help="inspect duplicate version directories and plan repairs (read-only)",
+        description=(
+            "Find repeated version directories such as v20191122/v20191122. "
+            "Check empty branches and optionally save a review CSV. "
+            "No data directories are changed."
+        ),
     )
     add_query_options(sub)
     sub.add_argument(
@@ -267,15 +274,13 @@ def report_versions(target, heartbeat, *, check_parents=False, ancestors=False, 
     return 1 if errors else 0
 
 
-def run_nested_versions(args):
+def run_repair(args):
     try:
-        target = inventory_target(
-            args.config, args.collection, args.target, command="nested-versions"
-        )
+        target = inventory_target(args.config, args.collection, args.target, command=args.command)
         root = target
         if args.subdir is not None:
             target = inventory_target(
-                target=target / relative_path(args.subdir), command="nested-versions"
+                target=target / relative_path(args.subdir), command=args.command
             )
         state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
         log = (args.log_file or state / "c3s-data-pool/logs").expanduser().resolve()
@@ -292,12 +297,10 @@ def run_nested_versions(args):
         ):
             raise ValueError("log must differ from config")
         verbose = args.verbose or (not args.batch and not args.silent)
-        with RunOutput(
-            args.log_file, "nested-versions", verbose=verbose, silent=not verbose
-        ) as output:
-            LOG.info("mode=nested-versions target=%s", target)
+        with RunOutput(args.log_file, args.command, verbose=verbose, silent=not verbose) as output:
+            LOG.info("mode=%s target=%s", args.command, target)
             try:
-                with Heartbeat("nested-versions") as heartbeat:
+                with Heartbeat(args.command) as heartbeat:
                     code = report_versions(
                         target,
                         heartbeat,
@@ -306,13 +309,13 @@ def run_nested_versions(args):
                         plan=plan,
                     )
             except (OSError, ValueError, csv.Error) as exc:
-                LOG.error("nested-versions failed: %s", exc)
+                LOG.error("%s failed: %s", args.command, exc)
                 code = 1
             except KeyboardInterrupt:
-                LOG.error("nested-versions interrupted")
+                LOG.error("%s interrupted", args.command)
                 code = 130
             output.finish(code, "Nested version report")
             return code
     except (OSError, ValueError, RuntimeError) as exc:
-        print(f"Cannot configure nested-versions: {exc}", file=sys.stderr)
+        print(f"Cannot configure {args.command}: {exc}", file=sys.stderr)
         return 2

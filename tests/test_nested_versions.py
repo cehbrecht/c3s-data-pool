@@ -57,7 +57,7 @@ def test_mixed_report(tmp_path, index, capsys):
     assert (
         main(
             [
-                "nested-versions",
+                "repair",
                 "--config",
                 str(config),
                 "--collection",
@@ -85,7 +85,7 @@ def test_indexed_children_only_and_overlapping_pairs(tmp_path, index, capsys):
     pair = root / PAIR
     third = pair / "v20191122"
     rows.extend([(third, DIR), (third / "latest", 0o120777), (pair, DIR)])
-    assert main(["nested-versions", "--target", str(root)]) == 0
+    assert main(["repair", "--target", str(root)]) == 0
     report = capsys.readouterr().err
     assert "candidates=2 empty=0 non_empty=2 unknown=0 indexed_non_empty=2 live_checks=0" in report
 
@@ -97,13 +97,13 @@ def test_stale_index_and_symlink_are_unknown(tmp_path, index, capsys):
     (tmp_path / "outside" / PAIR).mkdir(parents=True)
     (root / "alias").symlink_to(tmp_path / "outside")
     rows.extend([(root / "alias" / PAIR, DIR), (root / "gone" / PAIR, DIR)])
-    assert main(["nested-versions", "--target", str(root)]) == 1
+    assert main(["repair", "--target", str(root)]) == 1
     assert "candidates=2 empty=0 non_empty=0 unknown=2" in capsys.readouterr().err
 
 
 def test_empty_index_and_invalid_scope(tmp_path, index, capsys):
     rows, calls = index
-    args = ["nested-versions", "--target", str(tmp_path / "pool")]
+    args = ["repair", "--target", str(tmp_path / "pool")]
     assert main(args) == 0
     assert "candidates=0" in capsys.readouterr().err
     rows.append((tmp_path / PAIR, DIR))
@@ -120,7 +120,7 @@ def test_query_failure_no_fallback(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 3, "", "offline")
     )
-    assert main(["nested-versions", "--target", str(tmp_path / "pool")]) == 1
+    assert main(["repair", "--target", str(tmp_path / "pool")]) == 1
     report = capsys.readouterr().err
     assert "offline" in report and "summary" not in report
 
@@ -137,7 +137,7 @@ def test_check_outer(tmp_path, index, capsys):
     (subdir.parent / "other").mkdir()
     (link.parent / "broken").symlink_to("missing")
     rows.extend([(only, DIR), (data / "indexed.nc", FILE)])
-    assert main(["nested-versions", "--target", str(root), "--check-outer"]) == 0
+    assert main(["repair", "--target", str(root), "--check-outer"]) == 0
     report = capsys.readouterr().err
     assert len(calls) == 1
     assert "candidates=5 empty=4 non_empty=1 unknown=0" in report
@@ -157,7 +157,7 @@ def test_outer_stale_or_replaced(tmp_path, index, capsys):
     replaced.parent.mkdir(parents=True)
     replaced.symlink_to(missing.parent)
     rows.extend([(missing, DIR), (replaced, DIR), (gone, DIR)])
-    assert main(["nested-versions", "--target", str(root), "--check-outer"]) == 1
+    assert main(["repair", "--target", str(root), "--check-outer"]) == 1
     report = capsys.readouterr().err
     assert (
         "outer-versions summary: candidates=3 only_duplicate=0 other_entries=0 unknown=3" in report
@@ -185,7 +185,7 @@ def test_review_plan_shared_ancestors_and_blockers(tmp_path, index, capsys):
     rows.append((first, DIR))
     before = set(root.rglob("*"))
     plan = tmp_path / "review.csv"
-    assert main(["nested-versions", "--target", str(root), "--plan", str(plan)]) == 0
+    assert main(["repair", "--target", str(root), "--plan", str(plan)]) == 0
     assert len(calls) == 1
     assert set(root.rglob("*")) == before
     report = capsys.readouterr().err
@@ -212,7 +212,7 @@ def test_ancestor_scope_and_plan_protection(tmp_path, index, capsys):
     inner = root / "tas/gn" / PAIR
     inner.mkdir(parents=True)
     rows.append((inner, DIR))
-    args = ["nested-versions", "--target", str(root), "--subdir", "tas/gn"]
+    args = ["repair", "--target", str(root), "--subdir", "tas/gn"]
     assert main([*args, "--check-ancestors"]) == 0
     assert "review summary: inner=1 outer=1 grid=0 variable=0 total=2" in capsys.readouterr().err
     existing = tmp_path / "existing.csv"
@@ -225,3 +225,21 @@ def test_ancestor_scope_and_plan_protection(tmp_path, index, capsys):
     plan = tmp_path / "incomplete.csv"
     assert main([*args, "--plan", str(plan)]) == 1
     assert not plan.exists()
+
+
+@pytest.mark.parametrize("command", ["repair", "nested-versions"])
+def test_repair_alias_and_read_only_options(command, tmp_path, index, capsys):
+    rows, _ = index
+    root = tmp_path / "pool"
+    inner = root / "Amon/tas/gn" / PAIR
+    inner.mkdir(parents=True)
+    rows.append((inner, DIR))
+    args = [command, "--target", str(root), "--check-ancestors"]
+    assert main(args) == 0
+    report = capsys.readouterr().err
+    assert "nested-versions summary: candidates=1 empty=1" in report
+    assert "review summary: inner=1 outer=1 grid=1 variable=1 total=4" in report
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--apply"])
+    assert exc.value.code == 2
+    assert inner.is_dir()

@@ -174,12 +174,14 @@ removal of original paths, but in-place changes affect all links. Copies are
 independent. Verification checks types and sizes, not checksums.
 There is no pruning or synchronization; files absent from a catalog remain.
 
-## Inspect nested version directories on Levante
+## Plan repairs for duplicate version directories on Levante
 
-Run this read-only report against the configured collection target:
+Run `repair` against the configured collection target. It only inspects the data
+and writes reports. The previous command name `nested-versions` remains an alias
+with the same options and summary fields.
 
 ```sh
-c3s-data-pool nested-versions --config config/dkrz.toml --collection c3s-cmip6 \
+c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --log-file nested-versions.log
 ```
 
@@ -203,7 +205,7 @@ and indexed positives are not rechecked. There is no deletion mode.
 Add `--check-outer` to check whether the outer versions contain anything else:
 
 ```sh
-c3s-data-pool nested-versions --config config/dkrz.toml --collection c3s-cmip6 \
+c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --check-outer --log-file nested-versions-outer.log
 ```
 
@@ -221,7 +223,7 @@ Use `--check-ancestors` for a log-only report. To also save a new CSV, use
 `--plan`, which implies both ancestor and outer checks:
 
 ```sh
-c3s-data-pool nested-versions --config config/dkrz.toml --collection c3s-cmip6 \
+c3s-data-pool repair --config config/dkrz.toml --collection c3s-cmip6 \
   --plan nested-versions-review.csv --log-file nested-versions-review.log
 ```
 
