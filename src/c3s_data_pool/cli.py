@@ -8,6 +8,7 @@ from pathlib import Path
 from .build_catalog import add_build_catalog_parser, run_build_catalog
 from .catalog import process_catalog
 from .catalog_update import update_catalog
+from .check import add_check_parser, run_check
 from .clean import add_clean_parser, run_clean
 from .config import catalog_update_options, load_config
 from .inventory import add_inventory_parser, run_inventory
@@ -43,6 +44,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     add_report_parser(commands)
+    add_check_parser(commands)
     add_clean_parser(commands)
     add_inventory_parser(commands)
     add_repair_parser(commands)
@@ -137,6 +139,8 @@ def main(argv=None):
         return run_clean(args)
     if args.command in {"repair", "nested-versions"}:
         return run_repair(args)
+    if args.command == "check":
+        return run_check(args)
     if args.command == "inventory":
         return run_inventory(args)
     if args.command == "build-catalog":

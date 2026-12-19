@@ -37,6 +37,35 @@ Check versions in the [main Intake catalog](https://raw.githubusercontent.com/cp
 For migrations, use fixed local snapshots or URLs pinned to a Git commit.
 Remote catalogs are cached locally and streamed row by row.
 
+## Check a sample against catalog SHA-256 values
+
+`check` reads the catalog's `path`, `size` and `sha256` columns. The DKRZ CMIP6
+`check_catalog` pins the December 19, 2026 update-branch snapshot. Other commands
+still use `catalog`. Override either default for this run with `--catalog` (local
+CSV, gzip CSV or HTTPS gzip CSV). Without config, supply `--target` and `--catalog`.
+
+```sh
+# Preview the sample and byte count without opening data files.
+c3s-data-pool check --config config/dkrz.toml --collection c3s-cmip6 --dry-run
+
+# Submit from the repository root on Levante, replacing ACCOUNT.
+sbatch --account=ACCOUNT scripts/levante-check.sbatch
+tail -F logs/c3s-check-JOB_ID.log
+```
+
+By default the command checks 5% of files, rounded up. The December snapshot
+selects 18,093 of 361,850 files (2.78 TB). Pass `--sample-rate 0.01` for 1%,
+`--sample-size 10` for up to ten files, or `--sample-rate 1` for every file.
+These options also work on the batch script. A larger run with the same seed
+rechecks the smaller sample. Change `--seed` for a different selection.
+The batch script requests one CPU and 24 hours by default.
+
+The command validates every catalog row before opening sampled files. Missing
+or malformed digests and duplicate paths fail the run. Each selected file is
+checked for type and size before hashing. The log lists successes and failures.
+Any failure gives a nonzero exit code. A successful sample only verifies the
+selected files. The existing `verify` command still checks types and sizes.
+
 ## Report pool sizes on Levante
 
 Run from the repository root with [LimScaup](https://docs.dkrz.de/doc/levante/limscaup.html)

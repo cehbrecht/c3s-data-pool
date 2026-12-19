@@ -33,6 +33,8 @@ source = "/work/ik1017/C3SCORDEX/data/c3s-cordex"
 target = "/work/ik1017/C3SCORDEX_2/data/c3s-cordex"
 
 [collections.c3s-cmip6]
+# SHA-256 snapshot from update-cmip6-20261207, used only by check.
+check_catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/480e24ccea064cc4f77f648e4aaa843ee4cdf05a/intake/catalogs/c3s-cmip6/c3s-cmip6_v20261219_pub.csv.gz"
 catalog = "https://raw.githubusercontent.com/cp4cds/c3s_34g_manifests/refs/heads/master/intake/catalogs/c3s-cmip6/c3s-cmip6_v20260203.csv.gz"
 # Or a local file, relative to this config:
 # catalog = "../c3s_34g_manifests/intake/catalogs/c3s-cmip6/c3s-cmip6_v20260203.csv.gz"

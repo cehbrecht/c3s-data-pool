@@ -317,3 +317,25 @@ def test_clean_batch_rejects_bad_options(batch_env, args):
     )
     assert result.returncode == 2
     assert result.stdout == ""
+
+
+def test_check_batch(batch_env):
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "levante-check.sbatch"), "--sample-rate", "0.01"],
+        env=batch_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == [
+        "check",
+        "--config",
+        "config/dkrz.toml",
+        "--collection",
+        "c3s-cmip6",
+        "--batch",
+        "--log-file",
+        "logs/c3s-check-12345.log",
+        "--sample-rate",
+        "0.01",
+    ]

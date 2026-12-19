@@ -188,3 +188,16 @@ def build_catalog_options(config=None, collection=None, target=None, template=No
     else:
         template = catalog_location(str(template), Path.cwd())
     return root, template
+
+
+def check_options(config, collection, target, catalog):
+    root = inventory_target(config, collection, target, command="check")
+    directory = Path.cwd()
+    if catalog is None and config is not None:
+        filename, collections = _read_config(config)
+        values = collections[collection]
+        directory = filename.parent
+        catalog = values.get("check_catalog", values.get("catalog"))
+    if not isinstance(catalog, str) or not catalog.strip():
+        raise ValueError("check requires --catalog or a configured catalog")
+    return root, catalog_location(catalog, directory)
