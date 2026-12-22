@@ -3,6 +3,7 @@
 import io
 import runpy
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -39,9 +40,36 @@ def test_read_only_comparison(tmp_path, monkeypatch):
     namespace = api["main"].__globals__
     monkeypatch.setitem(namespace, "ROOT", root)
     monkeypatch.setitem(namespace, "FILES", [record])
-    monkeypatch.setitem(namespace, "urlopen", lambda url, timeout: io.BytesIO(data))
+    connect = Mock()
+    monkeypatch.setitem(namespace, "HTTPConnection", connect)
+    connection = connect.return_value
+
+    def response():
+        stream = io.BytesIO(data)
+        stream.status = 200
+        return stream
+
+    connection.getresponse.side_effect = response
     assert api["main"]() == 1
+    connect.assert_called_once_with("134.157.240.31", timeout=120)
+    connection.request.assert_called_once_with(
+        "GET", "/thredds/fileServer/esg_c3s-cmip6/" + api["relative_path"](*key)
+    )
     data = bytes(len(data))
     assert api["main"]() == 2
     assert len(list(tmp_path.glob("giss-comparison-*/*.nc"))) == 1
     assert local.read_bytes() == original
+
+
+def test_refuse_redirect(tmp_path, monkeypatch):
+    api = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/compare_giss.py"))
+    connect = Mock()
+    monkeypatch.setitem(api["download"].__globals__, "HTTPConnection", connect)
+    response = io.BytesIO()
+    response.status = 302
+    response.getheader = lambda key: "https://data.mips.climate.copernicus.eu/file.nc"
+    connect.return_value.getresponse.return_value = response
+    with pytest.raises(ValueError, match="redirect not followed"):
+        api["download"]("file.nc", tmp_path / "file.nc", 10, "0" * 64)
+    connect.return_value.request.assert_called_once()
+    assert not list(tmp_path.iterdir())

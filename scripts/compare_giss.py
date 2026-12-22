@@ -1,7 +1,6 @@
 """Read-only comparison of four CMIP6 files flagged by Levante job 29920586.
 
 Run from the repository root on Levante:
-    make develop
     .conda-env/bin/python scripts/compare_giss.py
 
 Exit codes: 0 identical, 1 byte differences, 2 incomplete comparison.
@@ -11,14 +10,16 @@ import difflib
 import hashlib
 import sys
 import tempfile
+from contextlib import closing
+from http.client import HTTPConnection
 from pathlib import Path
-from urllib.request import urlopen
 
 import netCDF4
 import numpy as np
 
 ROOT = Path("/work/ik1017/C3SCMIP6/data/c3s-cmip6")
-BASE = "https://data.mips.climate.copernicus.eu/thredds/fileServer/esg_c3s-cmip6/"
+IPSL_HOST = "134.157.240.31"
+BASE_PATH = "/thredds/fileServer/esg_c3s-cmip6/"
 # manifest_C3S_CMIP6_20261218.tar.gz and the corresponding SHA-256 from job 29920586
 # experiment, variable, time range, bytes, IPSL digest, DKRZ digest
 FILES = [
@@ -71,11 +72,24 @@ def checksum(path):
 
 def download(relative, dest, size, expected, emit=print):
     part = dest.with_suffix(".part")
-    with urlopen(BASE + relative, timeout=120) as response, part.open("xb") as stream:
-        while chunk := response.read(1024 * 1024):
-            if stream.tell() + len(chunk) > size:
-                raise ValueError(f"download exceeds expected {size} bytes")
-            stream.write(chunk)
+    # Connect directly, ignoring proxy environment variables and refusing redirects.
+    path = BASE_PATH + relative
+    emit(f"GET http://{IPSL_HOST}{path}")
+    with closing(HTTPConnection(IPSL_HOST, timeout=120)) as connection:
+        connection.request("GET", path)
+        with connection.getresponse() as response:
+            if response.status != 200:
+                location = response.getheader("Location")
+                raise ValueError(
+                    f"IPSL HTTP {response.status}, redirect not followed: {location}"
+                    if location
+                    else f"IPSL HTTP {response.status}"
+                )
+            with part.open("xb") as stream:
+                while chunk := response.read(1024 * 1024):
+                    if stream.tell() + len(chunk) > size:
+                        raise ValueError(f"download exceeds expected {size} bytes")
+                    stream.write(chunk)
     digest = checksum(part)
     emit(f"IPSL bytes={part.stat().st_size} sha256={digest}")
     if part.stat().st_size != size or digest != expected:
