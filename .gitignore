@@ -40,3 +40,6 @@ catalogs/
 
 # macOS
 .DS_Store
+
+# Read-only CMIP6 comparison workspace
+giss-comparison-*/

@@ -314,11 +314,16 @@ An explicit `--target` overrides the configured target and also works with
 ## Develop
 
 ```sh
-make develop             # Editable install with test and lint dependencies
+make develop             # Update Conda, then install the editable package and dev tools
+make update              # Update only the Conda environment
 make check               # Lint, formatting checks and all tests
 make format              # Format Python code
 make test-integration    # Synthetic CMIP6 and decadal pool tests
 ```
+
+After pulling changes, run `make develop` to refresh both the environment and
+the editable installation. With an external interpreter, `make develop PYTHON=python`
+skips the Conda step, as in CI.
 
 Tests need no climate data or Lustre access. GitHub CI runs lint and tests.
 Use `make help` for development targets; run pool operations through the CLI.

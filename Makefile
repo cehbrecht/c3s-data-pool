@@ -6,13 +6,14 @@ ENV_FILE ?= environment.yml
 PYTHON ?= $(ENV_PREFIX)/bin/python
 TEST_ARGS ?=
 
-.PHONY: help env install develop lint format check test test-integration build
+.PHONY: help env update install develop lint format check test test-integration build
 
 help:
 	@printf '%s\n' \
 	  'env               Create the project Conda environment' \
+	  'update            Update the project Conda environment' \
 	  'install           Install the package and runtime dependencies' \
-	  'develop           Install editable package with test and lint dependencies' \
+	  'develop           Update Conda and install editable package with test and lint tools' \
 	  'lint              Check Python code, imports and formatting with Ruff' \
 	  'format            Sort imports and format Python code with Ruff' \
 	  'check             Run lint and all tests' \
@@ -25,9 +26,16 @@ help:
 env:
 	$(CONDA) env create --yes --prefix "$(ENV_PREFIX)" --file "$(ENV_FILE)"
 
+update:
+	$(CONDA) env update --prefix "$(ENV_PREFIX)" --file "$(ENV_FILE)"
+
 install:
 	"$(PYTHON)" -m pip install .
 
+# CI supplies its own Python interpreter outside the project environment.
+ifeq ($(PYTHON),$(ENV_PREFIX)/bin/python)
+develop: update
+endif
 develop:
 	"$(PYTHON)" -m pip install -e '.[test,lint]'
 
